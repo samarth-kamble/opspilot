@@ -1,0 +1,116 @@
+# Java / Maven / Spring Boot generated artifacts
+*.class
+*.jar
+*.war
+*.ear
+target/
+.springBeans
+.sts4-cache/
+.mvn/timing.properties
+.mvn/build-cache/
+# The Maven wrapper JAR must remain versionable.
+!**/.mvn/wrapper/maven-wrapper.jar
+
+# Node.js / pnpm / Next.js / TypeScript
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.next/
+out/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Test reports and coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# IDE metadata; allow shared VS Code project configuration
+.idea/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/settings.example.json
+*.code-workspace
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
+
+# Logs, runtime dumps and temporary files
+logs/
+*.log
+*.log.*
+*.pid
+*.pid.lock
+*.hprof
+hs_err_pid*
+replay_pid*
+tmp/
+temp/
+.cache/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Local infrastructure data (keep Docker and Compose configuration)
+/.data/
+/docker-data/
+/infrastructure/docker/data/
+/infrastructure/docker/volumes/
+
+# Environment files and local Spring overrides
+.env
+.env.*
+!.env.example
+!.env.*.example
+application-local.properties
+application-local.yml
+application-local.yaml
+
+# Secrets and private certificates; keep public certificates versionable
+secrets/
+credentials/
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+.npmrc.local
+
+# Local AI assistant credentials, session state and private overrides
+.claude/settings.local.json
+.claude/.credentials.json
+CLAUDE.local.md
+AGENTS.local.md
+AGENTS.override.md
+.codex/auth.json
+.codex/config.local.toml
+.codex/sessions/
+.codex/history.jsonl
+.agents/settings.local.json
+.mcp.local.json
+
+# Intentionally keep lockfiles, wrappers, source, migrations, .gitkeep,
+# shared assistant configuration, and project documentation versionable.
