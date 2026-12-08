@@ -8,10 +8,14 @@ correlation, evidence collection, AI investigation, recovery recommendations,
 human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
-Current phase: Phase 1, root monorepo and Maven build foundation. Root workspace
-configuration, the Maven parent/aggregator, Maven Wrapper and ADR 0001 are in place.
-There are no child modules, runnable services, databases, CI pipelines or
-implemented product features. Application directories remain placeholders.
+Current phase: Phase 1, independent microservices foundation. The root Maven
+reactor contains seven Spring Boot applications: API gateway and six domain
+services. Each has its own entry point, YAML configuration, executable JAR plugin
+and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
+tests; all seven packaged applications passed sequential default-port startup
+and health/probe checks, with zero Ollama requests. Root configuration and
+ADRs 0001/0002 are in place. No business logic, authentication, databases, Kafka, Redis, gateway
+routes or agent workflows are implemented. The frontend is not initialized.
 The README, Makefile and environment example remain empty.
 Update this status when authorized implementation actually changes it.
 
@@ -44,8 +48,9 @@ Spring AI and plugin compatibility with Java 27 and each other. Document exact
 versions and evidence; do not assume the newest release is compatible.
 Confirmed on 2026-12-08: Java 27 (installed 27.0.1.0.3), Maven 3.10.0,
 Spring Boot parent 4.2.0, Spring AI BOM 2.1.0 and Spring Cloud BOM 2026.0.0.
-Official compatibility evidence and Maven resolution are verified; application
-runtime compatibility remains untested. See `docs/adr/0001-backend-build-foundation.md`.
+Official compatibility evidence and Maven resolution are verified. Runtime
+validation scope and results belong in `docs/adr/0002-direct-microservices-foundation.md`;
+version selection evidence remains in `docs/adr/0001-backend-build-foundation.md`.
 The root coordinates are `com.opspilot:opspilot:0.0.1-SNAPSHOT` with `pom` packaging.
 Use `./mvnw`; Enforcer 3.6.2 requires Java 27 and Maven 3.10.x. Wrapper 3.3.4
 pins Maven 3.10.0. Do not silently change any selected version.
@@ -54,15 +59,16 @@ an architectural justification and explicit user approval.
 
 ## Architecture and repository layout
 
-Start with a modular Spring Boot application. Use a separate AI worker where
-appropriate. Extract independently deployed services incrementally as domain
-boundaries and operational needs become clear. Do not scaffold all target
-microservices up front or turn this into a basic CRUD/chatbot demonstration.
+Develop independent microservices directly, per the explicit architecture change
+in ADR 0002. Do not create a modular monolith or core-service. Keep each application
+independently deployable; the Maven reactor shares build conventions, not runtime
+state. Do not introduce dependencies on another service's implementation classes.
+This replaces the earlier modular-backend-first and incremental-extraction plan.
 
 Current directories and their intended use:
 
 - `apps/`: the future single `web/` Next.js application.
-- `services/`: backend modules and eventual deployable services.
+- `services/`: seven independent Spring applications registered in the root reactor.
 - `packages/`: future shared TypeScript contracts (`types/`) and `api-client/`.
 - `libs/`: future Java `common/` and `events/` libraries; avoid a shared dumping ground.
 - `infrastructure/`: Docker, NGINX, observability and later Kubernetes configuration.
@@ -70,9 +76,10 @@ Current directories and their intended use:
 - `.github/workflows/`: future CI/CD workflows.
 
 Only `apps/*` and `packages/*` are pnpm workspace members. Java modules belong
-to Maven. The following service names are targets, not existing implementations:
+to Maven. All seven application shells exist; the responsibilities below remain
+planned business capabilities, not implemented features:
 
-| Target | Responsibilities |
+| Application | Planned responsibilities |
 | --- | --- |
 | `api-gateway` | Routing, authentication enforcement, rate limiting, correlation IDs, forwarding and cross-cutting API concerns. |
 | `identity-service` | Authentication, JWT access/refresh tokens, users, organizations, tenant isolation and RBAC. |
@@ -81,6 +88,12 @@ to Maven. The following service names are targets, not existing implementations:
 | `ai-agent-service` | Orchestration, MCP, logs/metrics, evidence, RAG/runbooks, structured hypotheses and recovery recommendations. |
 | `recovery-service` | Recovery plans, approvals, authorized execution, status, audit and applicable rollback workflows. |
 | `notification-service` | Email/webhooks, incident notifications, preferences and real-time updates. |
+
+Default ports are gateway 8080, identity 8081, monitoring 8082, incident 8083,
+AI agent 8084, recovery 8085 and notification 8086. Each uses its directory name as
+`spring.application.name` and `application.yml`. Gateway stays reactive (WebFlux/Netty);
+other applications use MVC/Tomcat. Only health and its liveness/readiness probes are
+exposed through Actuator; details are hidden. Do not add gateway routes yet.
 
 The future frontend includes authentication, organizations, monitoring, incidents,
 investigations, approvals, knowledge management, notifications, audits and settings.
@@ -119,6 +132,9 @@ is requested. Do not build screens during foundation configuration.
   usage: `qwen3:4b` for investigation/tool calling and `qwen3-embedding:0.6b` for
   embeddings. The user reports both downloaded and Ollama running; availability,
   structured output and tool-calling compatibility still require actual tests.
+  Only ai-agent-service includes the Ollama starter. Configure OLLAMA_BASE_URL for
+  remote/container deployments; default to localhost. Keep automatic model pulling
+  disabled and never add inference to startup or health probes.
 - OpenAI and Anthropic Claude are future configurable providers. Do not consume
   paid APIs or download additional models without explicit approval.
 
@@ -143,14 +159,16 @@ Keep commits focused; do not include unrelated generated files or secrets.
 
 ## Testing expectations
 
-There are no frontend build, test or dev scripts. The Maven root has no child
-modules or application tests. `./mvnw validate`, `./mvnw help:effective-pom` and
-`./mvnw clean verify` passed for the root on 2026-12-08. `./mvnw clean`,
-`./mvnw test` and `./mvnw clean package` are root lifecycle commands, but without
-modules they do not compile or test an application. Do not report application
-tests as passing based on a root-only build.
-For root configuration, validate JSON, inspect pnpm's effective workspace settings,
-check representative ignored and versionable paths, and review all changed files.
+There are no frontend build, test or dev scripts. Use the root wrapper for all
+seven applications; do not regenerate child wrappers. Run `./mvnw clean verify`
+without Maven parallelism to compile, run HTTP health tests and build executable
+JARs. Select a module with `./mvnw -pl services/<name> -am package`.
+
+Start packaged JARs sequentially for default-port smoke tests, stop each process
+before starting the next, and cap local test heap usage. Check health, liveness,
+readiness and that non-exposed endpoints remain unavailable. Do not invoke Ollama
+inference during foundation validation. Successful startup and health do not prove
+business features, downstream availability or model behavior.
 
 As functionality arrives, add meaningful unit tests for domain behavior,
 integration tests for database/event boundaries and API contracts, and end-to-end

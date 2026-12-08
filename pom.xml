@@ -35,7 +35,16 @@
         <maven-enforcer-plugin.version>3.6.2</maven-enforcer-plugin.version>
     </properties>
 
-    <!-- Register modules only when their POMs and responsibilities exist. -->
+    <modules>
+        <module>services/api-gateway</module>
+        <module>services/identity-service</module>
+        <module>services/monitoring-service</module>
+        <module>services/incident-service</module>
+        <module>services/ai-agent-service</module>
+        <module>services/recovery-service</module>
+        <module>services/notification-service</module>
+    </modules>
+
     <dependencyManagement>
         <dependencies>
             <dependency>

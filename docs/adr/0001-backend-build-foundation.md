@@ -1,7 +1,7 @@
 # ADR 0001: Backend build foundation
 
 - Date: 2026-12-08
-- Status: Accepted
+- Status: Accepted; deployment approach superseded by [ADR 0002](0002-direct-microservices-foundation.md)
 
 ## Decision and evidence
 
@@ -33,7 +33,8 @@ Java backend and remains independent of pnpm's frontend workspaces.
 
 The root inherits `spring-boot-starter-parent`, centralizes Java, UTF-8, BOM
 versions and toolchain checks, and will aggregate only modules that actually
-exist. It declares no runtime dependencies and currently has no child modules.
+exist. It declares no runtime dependencies. At the time of this decision it had
+no child modules; ADR 0002 registers seven independent applications.
 Boot supplies compiler and test plugin management; its compiler release follows
 `java.version`. Maven Enforcer 3.6.2 runs during `validate` and is inherited by
 children: Java `[27,28)` and Maven `[3.10.0,3.11.0)`. The intentionally narrow
@@ -49,8 +50,9 @@ Future children inherit this root's coordinates with a suitable `relativePath`
 (e.g. `../../pom.xml` for `services/<module>/pom.xml`). Add each actual module
 path to the root's `modules` list when its implementation task is authorized.
 Children own domain code, resources, tests and module-specific dependencies.
-Begin with a modular backend and a separate AI worker only when appropriate;
-build modules do not imply independently deployed microservices.
+The original decision was to begin with a modular backend and separate AI worker
+when appropriate. ADR 0002 supersedes that approach with seven independently
+deployable applications, retaining the parent/child build responsibilities.
 
 Only executable application children declare `spring-boot-maven-plugin`, opting
 into Boot's managed repackage execution. The root and library children do not.
@@ -88,5 +90,5 @@ not incompatibilities in the selected versions.
 Root build validation establishes POM resolution, effective dependency/plugin
 management and toolchain enforcement. It does not establish application startup,
 Java source compilation, Spring AI/Ollama interoperability or runtime Spring Cloud
-compatibility: there are no application modules or tests yet. Those checks belong
-to later module initialization and integration tasks.
+compatibility. At this decision's initial validation there were no application
+modules or tests. Subsequent service validation is documented with ADR 0002.
