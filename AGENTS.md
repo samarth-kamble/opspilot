@@ -16,7 +16,9 @@ tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
 ADRs 0001/0002 are in place. No business logic, authentication, databases, Kafka, Redis, gateway
 routes or agent workflows are implemented. The frontend is not initialized.
-The README, Makefile and environment example remain empty.
+Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
+execution has not yet been verified. The README, Makefile and environment example
+remain empty.
 Update this status when authorized implementation actually changes it.
 
 This file is the primary shared engineering instruction source. `CLAUDE.md`
@@ -73,7 +75,7 @@ Current directories and their intended use:
 - `libs/`: future Java `common/` and `events/` libraries; avoid a shared dumping ground.
 - `infrastructure/`: Docker, NGINX, observability and later Kubernetes configuration.
 - `docs/`: architecture decisions, operational guides and development documentation.
-- `.github/workflows/`: future CI/CD workflows.
+- `.github/workflows/`: backend CI; deployment workflows remain planned.
 
 Only `apps/*` and `packages/*` are pnpm workspace members. Java modules belong
 to Maven. All seven application shells exist; the responsibilities below remain
@@ -178,6 +180,47 @@ validity, evidence grounding, prompt injection, tool restrictions, budgets and
 approval enforcement. Use deterministic fixtures where possible; clearly separate
 live model/provider checks. Run checks appropriate to the change and report their
 actual outcomes; do not launch infrastructure merely to validate text changes.
+
+## Backend continuous integration
+
+`.github/workflows/backend-ci.yml` runs `./mvnw -B -ntp clean verify` from the
+repository root in one sequential job for all seven modules. Compile, test or
+packaging failures fail the job. Pushes to main and pull requests targeting main
+trigger it; manual workflow dispatch is also supported. Automatic runs are skipped
+only when every changed path is under `apps/`, `packages/`, or is a root pnpm
+manifest/lockfile. Mixed changes and backend/build/workflow/shared configuration
+changes still run. Extend exclusions carefully if frontend boundaries change.
+
+The job uses Ubuntu 24.04 x64, official `actions/checkout@v6` and
+`actions/setup-java@v6`, and Eclipse Temurin JDK 27 (GA, no downgrade or EA
+fallback). The major Java selector permits Java 27 patch updates. Official action
+manifests and [Temurin 27 releases](https://github.com/adoptium/temurin27-binaries/releases)
+were checked on 2026-12-08. See [setup-java](https://github.com/actions/setup-java)
+and [checkout](https://github.com/actions/checkout) for supported inputs/runtime
+requirements. GitHub-hosted runners supply the current action runtime.
+
+Maven dependencies are cached via setup-java with all POMs and wrapper properties
+in the cache key inputs. The root wrapper remains pinned to Maven 3.10.0. Token
+permissions are limited to `contents: read`, checkout credentials are not
+persisted, and no repository secrets are needed. New runs cancel older runs for
+the same event and PR/ref; distinct PRs remain independent. Timeout is 20 minutes.
+There is no service matrix, parallel build, Docker, Ollama installation, model
+pull, paid API call, deployment or build-artifact upload. AI tests use their local
+request-counting server and assert zero Ollama calls.
+
+Workflow-level path filtering means a frontend-only PR emits no backend check.
+Do not make this filtered workflow an unconditional required branch-protection
+check: GitHub can leave a skipped workflow's required check pending. If that
+policy is needed, first add an always-triggered gate with conditional build work.
+No branch-protection settings are changed by this configuration task.
+
+YAML/structure and local Maven validation do not establish successful Java
+provisioning or execution on GitHub. Report hosted results only after an actual
+workflow run; the initial hosted run remains pending. On 2026-12-08, local
+`./mvnw -B -ntp clean verify` passed all seven services and eight tests on Homebrew
+Java 27 / macOS ARM64. Workflow YAML parsing, configuration assertions and
+frontend/backend/mixed path-filter cases also passed. This is not a Linux or
+Temurin execution result.
 
 ## Local resource constraints
 
