@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.opspilot</groupId>
+    <artifactId>opspilot</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>OpsPilot</name>
+    <description>Agentic AI-powered distributed incident management platform</description>
+    <url>https://github.com/samarth-kamble/opspilot</url>
+    <scm>
+        <connection>scm:git:https://github.com/samarth-kamble/opspilot.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/samarth-kamble/opspilot.git</developerConnection>
+        <url>https://github.com/samarth-kamble/opspilot</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <properties>
+        <java.version>27</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <maven-enforcer-plugin.version>3.6.2</maven-enforcer-plugin.version>
+    </properties>
+
+    <!-- Register modules only when their POMs and responsibilities exist. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <!-- Boot manages compiler/test plugin versions and compiler release via
+             java.version. Application children opt in to spring-boot-maven-plugin;
+             the aggregator and library modules must not repackage themselves. -->
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>${maven-enforcer-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>enforce-build-toolchain</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[27,28)</version>
+                                    <message>OpsPilot requires JDK 27.</message>
+                                </requireJavaVersion>
+                                <requireMavenVersion>
+                                    <version>[3.10.0,3.11.0)</version>
+                                    <message>Use the Maven 3.10.0 wrapper (./mvnw).</message>
+                                </requireMavenVersion>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
