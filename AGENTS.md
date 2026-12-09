@@ -14,12 +14,16 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001/0002 are in place. No business logic, authentication, databases, Kafka, Redis, gateway
-routes or agent workflows are implemented. Next.js and shadcn/ui are initialized
+ADRs 0001–0003 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+six JPA entities/repositories, membership/session integrity constraints and an
+idempotent provisioning script. Seven identity PostgreSQL integration tests passed
+on 2026-12-09. No authentication endpoints, Kafka/Redis integrations, gateway routes
+or agent workflows are implemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
-execution has not yet been verified. The README, Makefile and environment example
-remain empty.
+execution has not yet been verified. Local Compose infrastructure exists; the
+environment example includes dedicated identity database settings. The README and
+Makefile remain empty.
 Update this status when authorized implementation actually changes it.
 
 This file is the primary shared engineering instruction source. `CLAUDE.md`
@@ -205,8 +209,11 @@ in the cache key inputs. The root wrapper remains pinned to Maven 3.10.0. Token
 permissions are limited to `contents: read`, checkout credentials are not
 persisted, and no repository secrets are needed. New runs cancel older runs for
 the same event and PR/ref; distinct PRs remain independent. Timeout is 20 minutes.
-There is no service matrix, parallel build, Docker, Ollama installation, model
-pull, paid API call, deployment or build-artifact upload. AI tests use their local
+There is no service matrix, parallel build, Compose startup, Ollama installation,
+model pull, paid API call, deployment or build-artifact upload. Identity tests now
+require Docker and manage one disposable PostgreSQL 17 Testcontainer; hosted Ubuntu
+provides Docker without a manually running database. Missing Docker fails these
+tests rather than skipping them. AI tests use their local
 request-counting server and assert zero Ollama calls.
 
 Workflow-level path filtering means a frontend-only PR emits no backend check.
@@ -222,6 +229,27 @@ workflow run; the initial hosted run remains pending. On 2026-12-08, local
 Java 27 / macOS ARM64. Workflow YAML parsing, configuration assertions and
 frontend/backend/mixed path-filter cases also passed. This is not a Linux or
 Temurin execution result.
+
+## Identity persistence (OP-05.1)
+
+See `docs/adr/0003-identity-persistence-foundation.md` for schema decisions,
+provisioning commands and verified test scope. Database: `opspilot_identity`.
+Export IDENTITY_DB_USER, IDENTITY_DB_PASSWORD and optionally IDENTITY_DB_URL before
+startup. Use `sh infrastructure/docker/postgres/provision-identity.sh` against the
+existing Compose PostgreSQL container; never reset its volume. Flyway owns schema
+changes and Hibernate validates them. Application credentials must be dedicated,
+not PostgreSQL administrator credentials. SQL also enforces normalized email,
+provider/role/type constraints and active-session membership integrity. OAuth token
+columns must stay null until secure encryption is implemented. Hash-named fields
+accept only values securely derived by future approved credential/token code;
+persistence alone cannot prove an input is a hash. No auth workflows exist yet.
+
+Run `./mvnw -B -ntp -pl services/identity-service -am clean verify` with Docker
+available. The seven integration tests cover migrations, schema validation,
+repositories/types, constraints, isolation and startup/health. They use isolated
+databases and do not require real development credentials or live infrastructure.
+Provisioning was verified on a disposable database; the persistent local database
+has not been provisioned by the agent. Hosted CI remains unverified.
 
 ## Frontend validation status
 
