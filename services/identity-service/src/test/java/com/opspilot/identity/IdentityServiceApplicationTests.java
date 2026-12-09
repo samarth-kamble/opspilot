@@ -30,38 +30,16 @@ import jakarta.persistence.EntityManager;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.opspilot.identity.support.PostgresIntegrationTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.*;
 
-@Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class IdentityServiceApplicationTests {
-
-    @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer(
-            DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
-            .withDatabaseName("opspilot_identity")
-            .withUsername("identity_test")
-            .withPassword("ephemeral-test-password");
-
-    @DynamicPropertySource
-    static void databaseProperties(DynamicPropertyRegistry properties) {
-        properties.add("spring.datasource.url", postgres::getJdbcUrl);
-        properties.add("spring.datasource.username", postgres::getUsername);
-        properties.add("spring.datasource.password", postgres::getPassword);
-    }
+class IdentityServiceApplicationTests extends PostgresIntegrationTest {
 
     @LocalServerPort
     private int port;
@@ -79,7 +57,7 @@ class IdentityServiceApplicationTests {
                 assertThat(health.has("components")).isFalse();
                 assertThat(health.has("details")).isFalse();
             }
-            assertThat(get(client, "env").statusCode()).isEqualTo(404);
+            assertThat(get(client, "env").statusCode()).isEqualTo(403);
         }
     }
 

@@ -14,11 +14,12 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0003 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0004 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
-on 2026-12-09. No authentication endpoints, Kafka/Redis integrations, gateway routes
-or agent workflows are implemented. Next.js and shadcn/ui are initialized
+on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
+security; the focused build passed 18 tests. Login, tokens, OAuth, email delivery,
+Kafka/Redis integrations, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has not yet been verified. Local Compose infrastructure exists; the
@@ -240,9 +241,11 @@ in `account.enums`, roles in `membership.enums` and verification types in
 it is feature-specific. Only genuinely shared converters belong to
 `common.converter`; the shared PersistentEntity lives in `common.entity`.
 
-Reserve `config`, `security`, `exception` and `auth` for concrete implementation
-work; do not create empty packages or placeholder classes. Add controller, service,
-DTO and mapper subpackages only when needed. Keep IdentityServiceApplication at
+Registration now uses `auth.controller`, `auth.dto`, `auth.service`,
+`auth.validation` and `auth.exception`. Password encoder configuration lives in
+`config`, the filter chain in `security` and shared ProblemDetail handling in
+`exception`. Do not create empty packages or placeholder classes; add mapper and
+other subpackages only when needed. Keep IdentityServiceApplication at
 the base package so Boot's default component/entity/repository scans include all
 features; do not add redundant scan configuration.
 
@@ -266,7 +269,8 @@ not PostgreSQL administrator credentials. SQL also enforces normalized email,
 provider/role/type constraints and active-session membership integrity. OAuth token
 columns must stay null until secure encryption is implemented. Hash-named fields
 accept only values securely derived by future approved credential/token code;
-persistence alone cannot prove an input is a hash. No auth workflows exist yet.
+persistence alone cannot prove an input is a hash. OP-05.2 registration now hashes
+credential passwords through the configured encoder before storing them.
 
 Run `./mvnw -B -ntp -pl services/identity-service -am clean verify` with Docker
 available. The seven integration tests cover migrations, schema validation,
@@ -274,6 +278,31 @@ repositories/types, constraints, isolation and startup/health. They use isolated
 databases and do not require real development credentials or live infrastructure.
 Provisioning was verified on a disposable database; the persistent local database
 has not been provisioned by the agent. Hosted CI remains unverified.
+
+## Registration (OP-05.2)
+
+`POST /api/v1/auth/register` returns 201 with id/name/email/emailVerified only.
+Use the existing email normalization function. Bean Validation requires a nonblank
+name (max 150), valid normalized email (max 255), and a nonblank password with at
+least 15 Unicode code points and at most 72 UTF-8 bytes. Never truncate or normalize
+passwords. BCrypt cost defaults to 12 and is configurable through
+IDENTITY_BCRYPT_STRENGTH. Registration writes user and credential account in one
+transaction; database uniqueness handles races and a failed account insert rolls
+back both writes. Never log request bodies, rejected values or password hashes.
+
+The security chain allows POST registration and GET health/probes only; other
+endpoints return 403 ProblemDetail. It is stateless, with no login/Basic/logout
+mechanisms, and a narrow CSRF exemption for registration only. Revisit CSRF before
+adding cookie authentication. ProblemDetail responses cover validation (400),
+duplicate email (409), denied access (403) and sanitized unexpected errors (500).
+See `docs/adr/0004-email-password-registration.md` for API, decisions and curl checks.
+
+Verified on 2026-12-09: the focused Maven clean verify build passed 18 tests,
+including all original seven persistence tests, eight registration integration
+tests and three password-validation unit tests. Coverage includes real concurrent
+database conflicts, rollback, byte boundaries, cost-12 hash matching, sanitized
+responses, health and denied endpoints. Tests use one disposable PostgreSQL
+instance and no persistent development data. Hosted CI was not executed.
 
 ## Frontend validation status
 

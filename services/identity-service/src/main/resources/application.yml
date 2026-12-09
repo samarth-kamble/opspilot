@@ -28,3 +28,16 @@ management:
       show-details: never
       probes:
         enabled: true
+
+identity:
+  security:
+    bcrypt-strength: ${IDENTITY_BCRYPT_STRENGTH:12}
+
+# Persistence exceptions can contain full database rows. Never log SQL/bind values
+# or database exception details, which may contain credential hashes.
+logging:
+  level:
+    org.hibernate.SQL: OFF
+    org.hibernate.orm.jdbc.bind: OFF
+    org.hibernate.orm.jdbc.error: OFF
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF
