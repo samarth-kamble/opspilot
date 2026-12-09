@@ -1,4 +1,6 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.session.entity;
+
+import com.opspilot.identity.common.entity.PersistentEntity;
 
 import java.net.InetAddress;
 import org.hibernate.annotations.JdbcTypeCode;

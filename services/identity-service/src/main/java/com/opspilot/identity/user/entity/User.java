@@ -1,4 +1,6 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.user.entity;
+
+import com.opspilot.identity.common.entity.PersistentEntity;
 
 import java.util.Locale;
 import jakarta.persistence.*;

@@ -1,4 +1,4 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.common.entity;
 
 import java.time.Instant;
 import java.util.UUID;

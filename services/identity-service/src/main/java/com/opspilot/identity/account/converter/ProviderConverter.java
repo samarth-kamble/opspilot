@@ -1,4 +1,6 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.account.converter;
+
+import com.opspilot.identity.account.enums.Provider;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;

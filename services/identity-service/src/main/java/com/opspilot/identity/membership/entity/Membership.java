@@ -1,4 +1,7 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.membership.entity;
+
+import com.opspilot.identity.common.entity.PersistentEntity;
+import com.opspilot.identity.membership.enums.MembershipRole;
 
 import java.util.UUID;
 import jakarta.persistence.*;

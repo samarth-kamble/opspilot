@@ -1,4 +1,4 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.account.enums;
 
 public enum Provider {
     CREDENTIAL("credential"), GOOGLE("google"), GITHUB("github");

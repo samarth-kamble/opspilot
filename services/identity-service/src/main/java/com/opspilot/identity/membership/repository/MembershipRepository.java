@@ -1,4 +1,6 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.membership.repository;
+
+import com.opspilot.identity.membership.entity.Membership;
 
 import java.util.UUID;
 import java.util.Optional;

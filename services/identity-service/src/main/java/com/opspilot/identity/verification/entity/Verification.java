@@ -1,4 +1,7 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.verification.entity;
+
+import com.opspilot.identity.common.entity.PersistentEntity;
+import com.opspilot.identity.verification.enums.VerificationType;
 
 import java.time.Instant;
 import jakarta.persistence.*;

@@ -1,4 +1,7 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.account.entity;
+
+import com.opspilot.identity.common.entity.PersistentEntity;
+import com.opspilot.identity.account.enums.Provider;
 
 import java.time.Instant;
 import java.util.UUID;

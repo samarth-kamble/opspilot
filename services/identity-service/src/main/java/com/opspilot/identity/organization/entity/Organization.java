@@ -1,4 +1,6 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.organization.entity;
+
+import com.opspilot.identity.common.entity.PersistentEntity;
 
 import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;

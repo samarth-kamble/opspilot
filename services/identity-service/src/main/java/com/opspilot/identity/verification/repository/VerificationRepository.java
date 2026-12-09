@@ -1,4 +1,7 @@
-package com.opspilot.identity.persistence;
+package com.opspilot.identity.verification.repository;
+
+import com.opspilot.identity.verification.entity.Verification;
+import com.opspilot.identity.verification.enums.VerificationType;
 
 import java.util.UUID;
 import java.util.Optional;

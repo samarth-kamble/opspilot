@@ -230,6 +230,30 @@ Java 27 / macOS ARM64. Workflow YAML parsing, configuration assertions and
 frontend/backend/mixed path-filter cases also passed. This is not a Linux or
 Temurin execution result.
 
+## Identity package architecture
+
+Under `com.opspilot.identity`, organize production code by feature: `user`,
+`account`, `session`, `verification`, `organization` and `membership`, each
+with `entity` and `repository` subpackages as implemented. Provider enums live
+in `account.enums`, roles in `membership.enums` and verification types in
+`verification.enums`. ProviderConverter belongs to `account.converter` because
+it is feature-specific. Only genuinely shared converters belong to
+`common.converter`; the shared PersistentEntity lives in `common.entity`.
+
+Reserve `config`, `security`, `exception` and `auth` for concrete implementation
+work; do not create empty packages or placeholder classes. Add controller, service,
+DTO and mapper subpackages only when needed. Keep IdentityServiceApplication at
+the base package so Boot's default component/entity/repository scans include all
+features; do not add redundant scan configuration.
+
+Tests should mirror the feature packages for feature-specific behavior. The
+existing IdentityServiceApplicationTests spans all six features, migration
+validation and HTTP health, so it remains at the base test package and imports
+the feature types explicitly. This package refactor preserves its seven tests,
+all entity mappings, Flyway migrations and the provisioning script. The focused
+Maven clean verify build passed all seven PostgreSQL tests after the refactor
+on 2026-12-09, confirming default repository/entity/converter scanning.
+
 ## Identity persistence (OP-05.1)
 
 See `docs/adr/0003-identity-persistence-foundation.md` for schema decisions,
