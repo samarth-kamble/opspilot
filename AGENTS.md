@@ -15,7 +15,8 @@ and HTTP health test. On 2026-12-08, the root clean verify build passed all eigh
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
 ADRs 0001/0002 are in place. No business logic, authentication, databases, Kafka, Redis, gateway
-routes or agent workflows are implemented. The frontend is not initialized.
+routes or agent workflows are implemented. Next.js and shadcn/ui are initialized
+in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has not yet been verified. The README, Makefile and environment example
 remain empty.
@@ -69,7 +70,7 @@ This replaces the earlier modular-backend-first and incremental-extraction plan.
 
 Current directories and their intended use:
 
-- `apps/`: the future single `web/` Next.js application.
+- `apps/web/`: the initialized single Next.js application with shadcn/ui components.
 - `services/`: seven independent Spring applications registered in the root reactor.
 - `packages/`: future shared TypeScript contracts (`types/`) and `api-client/`.
 - `libs/`: future Java `common/` and `events/` libraries; avoid a shared dumping ground.
@@ -161,7 +162,7 @@ Keep commits focused; do not include unrelated generated files or secrets.
 
 ## Testing expectations
 
-There are no frontend build, test or dev scripts. Use the root wrapper for all
+Frontend scripts in `apps/web` include dev, build, start and lint. Use the root wrapper for all
 seven applications; do not regenerate child wrappers. Run `./mvnw clean verify`
 without Maven parallelism to compile, run HTTP health tests and build executable
 JARs. Select a module with `./mvnw -pl services/<name> -am package`.
@@ -221,6 +222,22 @@ workflow run; the initial hosted run remains pending. On 2026-12-08, local
 Java 27 / macOS ARM64. Workflow YAML parsing, configuration assertions and
 frontend/backend/mixed path-filter cases also passed. This is not a Linux or
 Temurin execution result.
+
+## Frontend validation status
+
+The root shared `pnpm-lock.yaml` exists and must be included in the next relevant
+commit; it supports `pnpm install --frozen-lockfile` for the workspace. Frontend CI
+is present in `.github/workflows/frontend-ci.yml`: it installs from the root and
+runs ESLint, TypeScript and the production build from `apps/web`. Its configuration
+was reviewed; GitHub-hosted execution has not been verified.
+
+On 2026-12-09, frozen installation, `pnpm exec eslint .` and
+`pnpm exec tsc --noEmit` passed. Carousel navigation availability and the mobile
+media-query hook use `useSyncExternalStore` with server snapshots and listener
+cleanup. No ESLint rules were disabled. `pnpm build` failed because Turbopack's CSS
+worker could not bind a local port (operation not permitted), including on the
+approved retry. A successful production build remains to be confirmed in an
+environment permitting that worker operation. No dependency upgrades were made.
 
 ## Local resource constraints
 
