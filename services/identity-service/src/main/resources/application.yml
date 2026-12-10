@@ -1,6 +1,13 @@
 spring:
   application:
     name: identity-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 1s
+      timeout: 1s
   datasource:
     url: ${IDENTITY_DB_URL:jdbc:postgresql://localhost:5432/opspilot_identity}
     username: ${IDENTITY_DB_USER}
@@ -17,6 +24,7 @@ spring:
 
 server:
   port: 8081
+  forward-headers-strategy: none
 
 management:
   endpoints:
@@ -30,6 +38,16 @@ management:
         enabled: true
 
 identity:
+  auth:
+    issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
+    audience: ${IDENTITY_JWT_AUDIENCE:opspilot-api}
+    private-key: ${IDENTITY_JWT_PRIVATE_KEY}
+    public-key: ${IDENTITY_JWT_PUBLIC_KEY}
+    access-ttl: ${IDENTITY_ACCESS_TOKEN_TTL:15m}
+    refresh-ttl: ${IDENTITY_REFRESH_TOKEN_TTL:7d}
+    account-limit: ${IDENTITY_LOGIN_ACCOUNT_LIMIT:10}
+    ip-limit: ${IDENTITY_LOGIN_IP_LIMIT:100}
+    rate-window: ${IDENTITY_LOGIN_RATE_WINDOW:15m}
   security:
     bcrypt-strength: ${IDENTITY_BCRYPT_STRENGTH:12}
 

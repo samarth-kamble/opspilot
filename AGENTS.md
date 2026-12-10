@@ -14,12 +14,14 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0004 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0005 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
-security; the focused build passed 18 tests. Login, tokens, OAuth, email delivery,
-Kafka/Redis integrations, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
+security. OP-05.3 adds login, RS256 access tokens, initial refresh-token sessions,
+JWKS and Redis-backed login limits; focused verification passed 31 tests on
+2026-12-10. Refresh rotation/logout, OAuth, email delivery, Kafka integration,
+gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has not yet been verified. Local Compose infrastructure exists; the
@@ -212,7 +214,7 @@ persisted, and no repository secrets are needed. New runs cancel older runs for
 the same event and PR/ref; distinct PRs remain independent. Timeout is 20 minutes.
 There is no service matrix, parallel build, Compose startup, Ollama installation,
 model pull, paid API call, deployment or build-artifact upload. Identity tests now
-require Docker and manage one disposable PostgreSQL 17 Testcontainer; hosted Ubuntu
+require Docker and manage disposable PostgreSQL 17 and Redis 8 containers; hosted Ubuntu
 provides Docker without a manually running database. Missing Docker fails these
 tests rather than skipping them. AI tests use their local
 request-counting server and assert zero Ollama calls.
@@ -290,10 +292,10 @@ IDENTITY_BCRYPT_STRENGTH. Registration writes user and credential account in one
 transaction; database uniqueness handles races and a failed account insert rolls
 back both writes. Never log request bodies, rejected values or password hashes.
 
-The security chain allows POST registration and GET health/probes only; other
-endpoints return 403 ProblemDetail. It is stateless, with no login/Basic/logout
-mechanisms, and a narrow CSRF exemption for registration only. Revisit CSRF before
-adding cookie authentication. ProblemDetail responses cover validation (400),
+The security chain now also permits POST login and GET JWKS (OP-05.3); other
+endpoints return 403 ProblemDetail. It is stateless, with no form-login/Basic/logout
+mechanisms, and narrow CSRF exemptions for registration/login only. Revisit CSRF
+before adding cookie-authenticated operations. ProblemDetail responses cover validation (400),
 duplicate email (409), denied access (403) and sanitized unexpected errors (500).
 See `docs/adr/0004-email-password-registration.md` for API, decisions and curl checks.
 
@@ -303,6 +305,48 @@ tests and three password-validation unit tests. Coverage includes real concurren
 database conflicts, rollback, byte boundaries, cost-12 hash matching, sanitized
 responses, health and denied endpoints. Tests use one disposable PostgreSQL
 instance and no persistent development data. Hosted CI was not executed.
+
+## Login and JWT authentication (OP-05.3)
+
+See `docs/adr/0005-login-jwt-sessions-and-abuse-protection.md` for the contract,
+key generation, environment variables, rate limits, manual checks and limitations.
+`POST /api/v1/auth/login` returns a Bearer access token (default 900 seconds) and
+four public user fields; the opaque refresh token is issued only as an HttpOnly,
+SameSite=Strict cookie. Normalize email using the existing user helper. Invalid,
+unknown, missing-credential and inactive accounts produce the same 401 after a
+BCrypt check. Unverified email remains allowed until verification delivery exists.
+
+Signing requires external PKCS#8 private and SPKI public RSA PEMs via
+IDENTITY_JWT_PRIVATE_KEY / IDENTITY_JWT_PUBLIC_KEY. Generate local keys explicitly
+with `sh infrastructure/scripts/generate-identity-keys.sh`; never auto-generate
+production keys or commit PEMs. Defaults are RS256, 15-minute access and 7-day
+refresh expiry. Issuer/audience/lifetimes are configurable. JWKS at
+`/.well-known/jwks.json` exposes only the public key with a stable thumbprint kid.
+Validate signature, issuer, audience, timestamps (30-second skew) and UUID IDs.
+Do not add role/organization claims before those authorities are verified.
+
+Session rows contain only a SHA-256 refresh-token digest, UUID IDs, bounded
+User-Agent and socket-peer IP; no forwarded headers are trusted. Cookie Secure
+is on unless the explicit `local-dev` profile is active. Never enable that profile
+in a deployed environment. Authentication responses are no-store and diagnostics
+must redact passwords, raw tokens, hashes and private keys. Login has a narrow
+CSRF exemption because it does not authenticate by existing cookies; future
+refresh/cookie operations still need CSRF protections.
+
+Redis login limits use one atomic expiring script for independent normalized
+account/IP counters: defaults 10/account and 100/IP per 15 minutes, counting all
+attempts. Redis is required: failure returns 503/Retry-After 5, never a bypass.
+Exceeded limits return 429/Retry-After with no session. This is standalone Redis
+protection separate from future gateway rate limiting. Use the existing Redis
+configuration; tests start their own disposable Redis alongside PostgreSQL.
+
+Verified 2026-12-10: focused Maven clean verify passed 31 tests, including all
+18 registration/persistence regression tests, JWT rejection, session hashing,
+secure cookies, rate-limit concurrency/expiration and Redis fail-closed behavior.
+The key script passed generation/permissions/overwrite checks on temporary files.
+No persistent development data or real signing keys were provisioned. Hosted CI
+was not run. Rotation, logout, session revocation enforcement on each access-token
+request, multi-key overlap and broader abuse defenses are not implemented yet.
 
 ## Frontend validation status
 

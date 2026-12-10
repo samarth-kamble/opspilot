@@ -155,7 +155,7 @@ class RegistrationIntegrationTests extends PostgresIntegrationTest {
             assertThat(response.headers().allValues("location")).isEmpty();
         }
         assertProblem(send("GET", "/api/v1/auth/register", null), 403);
-        assertProblem(send("POST", "/api/v1/auth/login", "{}"), 403);
+        assertProblem(send("POST", "/api/v1/auth/login", "{}"), 400);
     }
 
     @Test
