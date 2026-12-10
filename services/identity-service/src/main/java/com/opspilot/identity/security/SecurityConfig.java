@@ -38,7 +38,8 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/auth/register",
                                                 "/api/v1/auth/login",
                                                 "/api/v1/auth/refresh", "/api/v1/auth/logout",
-                                                "/api/v1/auth/logout-all", "/api/v1/auth/sessions/**"))
+                                                "/api/v1/auth/logout-all", "/api/v1/auth/sessions/**",
+                                                "/api/v1/organizations", "/api/v1/organizations/**"))
                                 .cors(cors -> {
                                 })
                                 .addFilterBefore(new CookieRequestProtectionFilter(properties, json), CorsFilter.class)
@@ -61,6 +62,14 @@ public class SecurityConfig {
                                                 .authenticated()
                                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/auth/sessions/*")
                                                 .authenticated()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/organizations",
+                                                                "/api/v1/organizations/*/activate", "/api/v1/organizations/*/transfer-ownership").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/organizations",
+                                                                "/api/v1/organizations/*", "/api/v1/organizations/*/members").authenticated()
+                                                .requestMatchers(HttpMethod.PATCH, "/api/v1/organizations/*",
+                                                                "/api/v1/organizations/*/members/*").authenticated()
+                                                .requestMatchers(HttpMethod.DELETE, "/api/v1/organizations/*",
+                                                                "/api/v1/organizations/*/members/*").authenticated()
                                                 .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/actuator/health",
                                                                 "/actuator/health/liveness",
@@ -93,7 +102,8 @@ public class SecurityConfig {
                                                 }))
                                 .exceptionHandling(errors -> errors
                                                 .authenticationEntryPoint((request, response, failure) -> {
-                                                        if (request.getServletPath().equals("/api/v1/auth/logout-all")
+                                                        if (request.getServletPath().startsWith("/api/v1/organizations")
+                                                                        || request.getServletPath().equals("/api/v1/auth/logout-all")
                                                                         || request.getServletPath().startsWith(
                                                                                         "/api/v1/auth/sessions")) {
                                                                 response.setStatus(401);
@@ -123,13 +133,14 @@ public class SecurityConfig {
         CorsConfigurationSource corsConfigurationSource(SessionSecurityProperties properties) {
                 CorsConfiguration cors = new CorsConfiguration();
                 cors.setAllowedOrigins(properties.allowedOrigins());
-                cors.setAllowedMethods(List.of("GET", "POST", "DELETE"));
+                cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE"));
                 cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-OpsPilot-CSRF"));
                 cors.setExposedHeaders(List.of("Retry-After"));
                 cors.setAllowCredentials(true);
                 cors.setMaxAge(600L);
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
                 source.registerCorsConfiguration("/api/v1/auth/**", cors);
+                source.registerCorsConfiguration("/api/v1/organizations/**", cors);
                 return source;
         }
 

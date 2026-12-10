@@ -44,4 +44,19 @@ public interface SessionRepository extends JpaRepository<Session, UUID> {
             order by min(h.createdAt)
             """)
     List<SessionResponse> activeLogicalSessions(@Param("user") UUID user, @Param("now") Instant now);
+    @Query(value = """
+            SELECT s.* FROM sessions s JOIN users u ON u.id = s.user_id
+            WHERE u.id = :user AND u.is_active AND s.revoked_at IS NULL AND s.expires_at > :now
+            AND (s.family_id = :sid OR s.family_id = (
+                SELECT old.family_id FROM sessions old WHERE old.id = :sid AND old.user_id = :user))
+            """, nativeQuery = true)
+    Optional<Session> currentForJwt(@Param("user") UUID user, @Param("sid") UUID sid, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Session s set s.activeOrganizationId = null, s.updatedAt = :now where s.activeOrganizationId = :org and s.userId = :user")
+    int clearOrganizationForUser(@Param("org") UUID org, @Param("user") UUID user, @Param("now") Instant now);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Session s set s.activeOrganizationId = null, s.updatedAt = :now where s.activeOrganizationId = :org")
+    int clearOrganization(@Param("org") UUID org, @Param("now") Instant now);
 }

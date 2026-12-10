@@ -25,8 +25,9 @@ public class SessionRevocationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken auth) {
             try {
-                if (!sessions.isActive(UUID.fromString(auth.getToken().getSubject()),
-                        UUID.fromString(auth.getToken().getClaimAsString("sid")))) {
+                if (!sessions.acceptsContext(UUID.fromString(auth.getToken().getSubject()),
+                        UUID.fromString(auth.getToken().getClaimAsString("sid")),
+                        auth.getToken().getClaimAsString("org_id"), auth.getToken().getClaimAsString("role"))) {
                     reject(response, 401, "Access token session is no longer active.");
                     return;
                 }

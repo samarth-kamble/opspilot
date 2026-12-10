@@ -61,6 +61,12 @@ public class JwtConfig {
                 UUID.fromString(jwt.getSubject());
                 UUID.fromString(jwt.getId());
                 UUID.fromString(jwt.getClaimAsString("sid"));
+                String org = jwt.getClaimAsString("org_id");
+                String role = jwt.getClaimAsString("role");
+                if (org != null || role != null) {
+                    UUID.fromString(org);
+                    com.opspilot.identity.membership.enums.MembershipRole.valueOf(role);
+                }
                 if (jwt.getIssuedAt() == null || jwt.getExpiresAt() == null
                         || !jwt.getExpiresAt().isAfter(jwt.getIssuedAt())
                         || jwt.getIssuedAt().isAfter(clock.instant().plusSeconds(30))

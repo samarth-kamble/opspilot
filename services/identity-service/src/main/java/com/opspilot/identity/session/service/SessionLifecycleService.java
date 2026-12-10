@@ -26,9 +26,12 @@ public class SessionLifecycleService {
     private final RefreshRateLimiter limiter;
     private final AuthProperties properties;
     private final Clock clock;
+    private final com.opspilot.identity.organization.service.OrganizationContextService organizations;
 
     public SessionLifecycleService(SessionRepository sessions, UserRepository users, OpaqueTokens opaque,
-            AccessTokens access, RefreshRateLimiter limiter, AuthProperties properties, Clock clock) {
+            AccessTokens access, RefreshRateLimiter limiter, AuthProperties properties, Clock clock,
+            com.opspilot.identity.organization.service.OrganizationContextService organizations) {
+        this.organizations = organizations;
         this.sessions = sessions;
         this.users = users;
         this.opaque = opaque;
@@ -57,6 +60,10 @@ public class SessionLifecycleService {
         }
         long remaining = Duration.between(now, previous.getExpiresAt()).getSeconds();
         if (previous.getRevokedAt() != null || remaining < 1) throw new InvalidRefreshTokenException();
+        var context = organizations.resolveForIssuance(owner, previous.getActiveOrganizationId());
+        // A membership deletion may have cleared this row while we waited for
+        // the organization lock. Never write a cached foreign key back.
+        previous.setActiveOrganizationId(context == null ? null : context.organizationId());
         previous.setRotatedAt(now);
         previous.setRevokedAt(now);
         sessions.saveAndFlush(previous); // Release partial-unique-index slot first.
@@ -71,7 +78,8 @@ public class SessionLifecycleService {
         replacement.setUserAgent(userAgent == null ? null : userAgent.codePoints().limit(512)
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString());
         sessions.saveAndFlush(replacement);
-        String jwt = access.issue(owner, replacement.getFamilyId(), replacement.getExpiresAt());
+        String jwt = context == null ? access.issue(owner, replacement.getFamilyId(), replacement.getExpiresAt())
+                : access.issue(owner, replacement.getFamilyId(), replacement.getExpiresAt(), context);
         return new RefreshResult(new LoginResponse(jwt, "Bearer", Math.min(properties.accessTtl().toSeconds(), remaining),
                 new RegisterResponse(owner, user.getName(), user.getEmail(), user.isEmailVerified())),
                 replacementToken, replacement.getExpiresAt());
@@ -108,5 +116,10 @@ public class SessionLifecycleService {
     @Transactional(readOnly = true)
     public boolean isActive(UUID owner, UUID sid) {
         return sessions.hasActiveLogicalSession(owner, sid, clock.instant());
+    }
+    @Transactional(readOnly = true)
+    public boolean acceptsContext(UUID owner, UUID sid, String org, String role) {
+        return sessions.currentForJwt(owner, sid, clock.instant())
+                .filter(s -> organizations.matches(owner, s.getActiveOrganizationId(), org, role)).isPresent();
     }
 }

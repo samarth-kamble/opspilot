@@ -16,6 +16,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     public ApiExceptionHandler(com.opspilot.identity.auth.token.RefreshCookies cookies) { this.cookies = cookies; }
 
+    @ExceptionHandler(com.opspilot.identity.organization.exception.OrganizationException.class)
+    ProblemDetail organizationFailure(com.opspilot.identity.organization.exception.OrganizationException failure) {
+        return ProblemDetail.forStatusAndDetail(failure.status(), failure.getMessage());
+    }
+
     @ExceptionHandler(InvalidRefreshTokenException.class)
     ResponseEntity<ProblemDetail> invalidRefresh() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())

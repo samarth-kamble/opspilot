@@ -8,20 +8,22 @@ correlation, evidence collection, AI investigation, recovery recommendations,
 human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
-Current phase: Phase 1, independent microservices foundation. The root Maven
-reactor contains seven Spring Boot applications: API gateway and six domain
+Current phase: Phase 2, Identity Service implementation on the independent
+microservices foundation. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
 services. Each has its own entry point, YAML configuration, executable JAR plugin
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0006 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0007 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
 security. OP-05.3 adds login, RS256 access tokens, initial refresh-token sessions,
 JWKS and Redis-backed login limits; focused verification passed 31 tests on
 2026-12-10. OP-05.4 completes refresh rotation/reuse detection, logout and owner-scoped
-session management; focused verification passed 47 tests. OAuth, email delivery,
+session management; focused verification passed 47 tests. OP-05.5 implements
+organization CRUD/soft deactivation, membership RBAC, atomic ownership transfer
+and session-bound tenant switching with current database authorization. OAuth, email delivery,
 Kafka integration, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
@@ -87,8 +89,9 @@ Current directories and their intended use:
 - `.github/workflows/`: backend CI; deployment workflows remain planned.
 
 Only `apps/*` and `packages/*` are pnpm workspace members. Java modules belong
-to Maven. All seven application shells exist; the responsibilities below remain
-planned business capabilities, not implemented features:
+to Maven. All seven application shells exist. The table describes target service
+boundaries; delivered capabilities are distinguished in the status and milestone
+sections, and the remaining responsibilities are planned:
 
 | Application | Planned responsibilities |
 | --- | --- |
@@ -324,7 +327,8 @@ production keys or commit PEMs. Defaults are RS256, 15-minute access and 7-day
 refresh expiry. Issuer/audience/lifetimes are configurable. JWKS at
 `/.well-known/jwks.json` exposes only the public key with a stable thumbprint kid.
 Validate signature, issuer, audience, timestamps (30-second skew) and UUID IDs.
-Do not add role/organization claims before those authorities are verified.
+OP-05.5 issues paired org_id/role claims only after database membership validation;
+never derive them from client-provided roles or tenant identifiers.
 
 Session rows contain only a SHA-256 refresh-token digest, UUID IDs, bounded
 User-Agent and socket-peer IP; no forwarded headers are trusted. Cookie Secure
@@ -390,8 +394,58 @@ New origin/limit settings are listed in .env.example.
 
 Verified 2026-12-10: focused Maven clean verify passed 47 tests, including all 31
 prior tests and 16 lifecycle integration tests against disposable PostgreSQL/Redis.
-History cleanup, gateway revocation propagation, organization management and RBAC
-remain unimplemented. Hosted CI was not run; no persistent infrastructure changed.
+History cleanup and gateway revocation propagation remain unimplemented.
+OP-05.5 now implements organization management and RBAC as documented below.
+Hosted CI was not run; no persistent infrastructure changed.
+
+## Organizations, multi-tenancy and RBAC (OP-05.5)
+
+See `docs/adr/0007-organizations-multitenancy-and-rbac.md` for API contracts,
+request/response examples, permission matrix, manual commands and concurrency
+policy. Feature-scoped organization/membership controllers, DTOs and services
+implement creation/list/read/update/soft deactivation, membership listing/role
+updates/removal, ownership transfer and active-organization switching. Creation
+inserts the organization and its OWNER in one transaction. There is no public
+member-add endpoint; invitations remain unimplemented.
+
+Organization mutations lock the organization row before checking memberships.
+OWNER administers the organization; ADMIN updates it and manages ENGINEER/VIEWER
+members only. ENGINEER/VIEWER read authorized resources. PATCH cannot grant OWNER;
+transfer atomically promotes an existing active member and demotes the caller to
+ADMIN. Removal/demotion cannot eliminate the last OWNER. An inaccessible or
+inactive organization returns 404; a member lacking permissions receives 403.
+All path-specific permissions come from current database records, never JWT roles.
+
+Activation and refresh follow user → organization → session lock order. Other
+organization mutations never acquire user locks after their organization lock.
+Before deleting memberships or deactivating organizations, clear the affected
+active_organization_id references on all historical and current session records;
+preserve the composite foreign key and history. Refresh must revalidate context
+before session writes and must not restore a cached, removed membership reference.
+
+Activation returns a new access token with org_id/role, preserving family ID,
+refresh cookie and absolute expiry. Refresh uses current membership/role or drops
+both tenant claims after removal/deactivation. Identity checks JWT tenant claims
+against the current session and database on each bearer request, rejecting stale
+contexts. Identity organization administration remains account-scoped: authorize
+each requested organization independently, including before any selection. Future
+domain services must scope resource queries to the authorized tenant and implement
+session/membership/role revocation enforcement; offline JWT checks are insufficient.
+Clients must replace access tokens after switching and single-flight refreshes.
+
+V5 adds only case-insensitive slug uniqueness. Never edit applied V1–V4 migrations
+or silently rewrite existing case-colliding slugs. Organization inputs are bounded,
+metadata is size/depth limited, and responses are no-store. These APIs authenticate
+only via Bearer headers; existing cookie Origin/CSRF protections remain intact.
+
+Verified 2026-12-10: `./mvnw -B -ntp -pl services/identity-service -am clean verify`
+passed 67 tests (47 regressions and 20 organization integration tests), with zero
+failures/errors/skips, and produced the executable Identity JAR. Disposable
+PostgreSQL/Redis tests covered migration V5, owner-insert/transfer/signing rollback,
+concurrent slug creation, transfers and last-owner demotions, stale/forged tenant
+claims, role refresh, historical-session cleanup and refresh racing with membership
+removal. Git whitespace/scope review passed. Hosted CI was not executed; persistent
+development databases and volumes were not modified.
 
 ## Frontend validation status
 
