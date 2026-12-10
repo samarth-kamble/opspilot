@@ -76,15 +76,16 @@ class LoginIntegrationTests extends PostgresIntegrationTest {
         assertThat(cookie).contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/api/v1/auth", "Max-Age=604800");
         String refresh = cookie.substring("opspilot_refresh=".length()).split(";")[0];
         assertThat(Base64.getUrlDecoder().decode(refresh)).hasSize(32);
-        Map<String, Object> session = jdbc.queryForMap("SELECT * FROM sessions WHERE id = ?", sessionId);
+        Map<String, Object> session = jdbc.queryForMap("SELECT * FROM sessions WHERE family_id = ?", sessionId);
         assertThat(session.get("user_id")).isEqualTo(user);
         assertThat(session.get("token_hash")).isEqualTo(OpaqueTokens.hash(refresh)).isNotEqualTo(refresh);
-        assertThat(session.get("family_id")).isInstanceOf(UUID.class).isNotEqualTo(sessionId);
+        assertThat(session.get("family_id")).isEqualTo(sessionId);
+        assertThat(session.get("id")).isNotEqualTo(sessionId);
         assertThat(session.get("active_organization_id")).isNull();
         assertThat(session.get("revoked_at")).isNull();
         assertThat((String) session.get("user_agent")).hasSize(512);
         assertThat(session.get("ip_address").toString()).isIn("127.0.0.1", "127.0.0.1/32");
-        Instant expiry = jdbc.queryForObject("SELECT expires_at FROM sessions WHERE id = ?", OffsetDateTime.class, sessionId).toInstant();
+        Instant expiry = jdbc.queryForObject("SELECT expires_at FROM sessions WHERE id = ?", OffsetDateTime.class, session.get("id")).toInstant();
         assertThat(expiry).isAfter(before.plus(Duration.ofDays(7)).minusSeconds(2))
                 .isBefore(Instant.now().plus(Duration.ofDays(7)).plusSeconds(1));
         assertThat(response.body()).doesNotContain(PASSWORD, refresh, "password_hash", "refreshToken", "token_hash");
@@ -137,7 +138,7 @@ class LoginIntegrationTests extends PostgresIntegrationTest {
         for (String privateField : List.of("d", "p", "q", "dp", "dq", "qi")) assertThat(key.has(privateField)).isFalse();
         String valid = mint(properties.issuer(), properties.audience(), Instant.now(), Instant.now().plusSeconds(900));
         assertThat(decoder.decode(valid)).isNotNull();
-        assertProblem(get("/api/v1/users", valid), 403); // Valid authentication grants no unimplemented permissions.
+        assertProblem(get("/api/v1/users", valid), 401); // Signature alone is insufficient without a live session.
         String[] parts = valid.split("\\.");
         parts[2] = (parts[2].startsWith("A") ? "B" : "A") + parts[2].substring(1);
         for (String invalid : List.of(String.join(".", parts),

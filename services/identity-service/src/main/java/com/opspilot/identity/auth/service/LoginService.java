@@ -69,6 +69,9 @@ public class LoginService {
                 || !user.isActive() || !userId.equals(account.getUserId())) {
             throw new InvalidCredentialsException();
         }
+        // Coordinate session creation with refresh and logout-all.
+        user = users.lockById(userId).orElseThrow(InvalidCredentialsException::new);
+        if (!user.isActive()) throw new InvalidCredentialsException();
         String refreshToken = opaqueTokens.generate();
         Session session = new Session();
         session.setUserId(userId);
@@ -79,7 +82,7 @@ public class LoginService {
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString());
         session.setExpiresAt(clock.instant().plusSeconds(properties.refreshTtl().toSeconds()));
         sessions.saveAndFlush(session);
-        String accessToken = accessTokens.issue(userId, session.getId());
+        String accessToken = accessTokens.issue(userId, session.getFamilyId(), session.getExpiresAt());
         return new LoginResult(new LoginResponse(accessToken, "Bearer", properties.accessTtl().toSeconds(),
                 new RegisterResponse(userId, user.getName(), user.getEmail(), user.isEmailVerified())), refreshToken);
     }

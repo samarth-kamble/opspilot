@@ -82,7 +82,7 @@ class IdentityServiceApplicationTests extends PostgresIntegrationTest {
     @Test
     void migrationsAreAppliedAndRepeatableWithoutSchemaChanges() {
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("3");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("4");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForList("SELECT tablename FROM pg_tables WHERE schemaname = 'public'", String.class))
                 .contains("users", "organizations", "accounts", "memberships", "sessions", "verifications");

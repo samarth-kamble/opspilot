@@ -24,10 +24,16 @@ public class AccessTokens {
     }
 
     public String issue(UUID userId, UUID sessionId) {
+        return issue(userId, sessionId, java.time.Instant.MAX);
+    }
+
+    public String issue(UUID userId, UUID sessionId, java.time.Instant absoluteExpiry) {
         var issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        var expiresAt = issuedAt.plusSeconds(properties.accessTtl().toSeconds());
+        if (absoluteExpiry.isBefore(expiresAt)) expiresAt = absoluteExpiry.truncatedTo(ChronoUnit.SECONDS);
         var claims = JwtClaimsSet.builder().subject(userId.toString()).issuer(properties.issuer())
                 .audience(java.util.List.of(properties.audience())).issuedAt(issuedAt)
-                .expiresAt(issuedAt.plusSeconds(properties.accessTtl().toSeconds()))
+                .expiresAt(expiresAt)
                 .id(UUID.randomUUID().toString()).claim("sid", sessionId.toString()).build();
         var header = JwsHeader.with(SignatureAlgorithm.RS256).keyId(key.getKeyID()).type("JWT").build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

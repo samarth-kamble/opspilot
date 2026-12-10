@@ -37,6 +37,12 @@ public class Session extends PersistentEntity {
     @Column(name = "revoked_at", nullable = true)
     private Instant revokedAt;
 
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    public Instant getRotatedAt() { return rotatedAt; }
+    public void setRotatedAt(Instant rotatedAt) { this.rotatedAt = rotatedAt; }
+
     public Session() {}
 
     public UUID getUserId() { return userId; }

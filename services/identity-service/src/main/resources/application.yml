@@ -38,6 +38,11 @@ management:
         enabled: true
 
 identity:
+  sessions:
+    allowed-origins: ${IDENTITY_AUTH_ALLOWED_ORIGINS:http://localhost:3000}
+    refresh-token-limit: ${IDENTITY_REFRESH_TOKEN_LIMIT:20}
+    refresh-ip-limit: ${IDENTITY_REFRESH_IP_LIMIT:60}
+    refresh-window: ${IDENTITY_REFRESH_RATE_WINDOW:1m}
   auth:
     issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
     audience: ${IDENTITY_JWT_AUDIENCE:opspilot-api}

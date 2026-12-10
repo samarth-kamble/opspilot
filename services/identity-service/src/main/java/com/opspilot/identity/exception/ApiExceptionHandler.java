@@ -12,6 +12,28 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+    private final com.opspilot.identity.auth.token.RefreshCookies cookies;
+
+    public ApiExceptionHandler(com.opspilot.identity.auth.token.RefreshCookies cookies) { this.cookies = cookies; }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    ResponseEntity<ProblemDetail> invalidRefresh() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE, cookies.clear().toString())
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Invalid refresh token."));
+    }
+
+    @ExceptionHandler(RefreshRateLimitException.class)
+    ResponseEntity<ProblemDetail> refreshRateLimited(RefreshRateLimitException failure) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(failure.retryAfter()))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "Too many refresh attempts."));
+    }
+
+    @ExceptionHandler(com.opspilot.identity.session.exception.SessionNotFoundException.class)
+    ProblemDetail sessionNotFound() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Session not found.");
+    }
     @ExceptionHandler(InvalidCredentialsException.class)
     ResponseEntity<ProblemDetail> invalidCredentials() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())

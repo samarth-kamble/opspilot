@@ -14,14 +14,15 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0005 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0006 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
 security. OP-05.3 adds login, RS256 access tokens, initial refresh-token sessions,
 JWKS and Redis-backed login limits; focused verification passed 31 tests on
-2026-12-10. Refresh rotation/logout, OAuth, email delivery, Kafka integration,
-gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
+2026-12-10. OP-05.4 completes refresh rotation/reuse detection, logout and owner-scoped
+session management; focused verification passed 47 tests. OAuth, email delivery,
+Kafka integration, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has not yet been verified. Local Compose infrastructure exists; the
@@ -292,10 +293,10 @@ IDENTITY_BCRYPT_STRENGTH. Registration writes user and credential account in one
 transaction; database uniqueness handles races and a failed account insert rolls
 back both writes. Never log request bodies, rejected values or password hashes.
 
-The security chain now also permits POST login and GET JWKS (OP-05.3); other
-endpoints return 403 ProblemDetail. It is stateless, with no form-login/Basic/logout
-mechanisms, and narrow CSRF exemptions for registration/login only. Revisit CSRF
-before adding cookie-authenticated operations. ProblemDetail responses cover validation (400),
+The security chain also permits login/JWKS and the OP-05.4 cookie lifecycle and
+Bearer-authenticated session endpoints described below. It remains stateless;
+form login and Basic authentication are disabled. Cookie refresh/logout require
+explicit Origin/custom-header CSRF protections rather than a global exemption. ProblemDetail responses cover validation (400),
 duplicate email (409), denied access (403) and sanitized unexpected errors (500).
 See `docs/adr/0004-email-password-registration.md` for API, decisions and curl checks.
 
@@ -330,8 +331,8 @@ User-Agent and socket-peer IP; no forwarded headers are trusted. Cookie Secure
 is on unless the explicit `local-dev` profile is active. Never enable that profile
 in a deployed environment. Authentication responses are no-store and diagnostics
 must redact passwords, raw tokens, hashes and private keys. Login has a narrow
-CSRF exemption because it does not authenticate by existing cookies; future
-refresh/cookie operations still need CSRF protections.
+CSRF exemption because it does not authenticate by existing cookies. OP-05.4
+adds explicit Origin/custom-header protection to refresh and cookie logout.
 
 Redis login limits use one atomic expiring script for independent normalized
 account/IP counters: defaults 10/account and 100/IP per 15 minutes, counting all
@@ -345,8 +346,52 @@ Verified 2026-12-10: focused Maven clean verify passed 31 tests, including all
 secure cookies, rate-limit concurrency/expiration and Redis fail-closed behavior.
 The key script passed generation/permissions/overwrite checks on temporary files.
 No persistent development data or real signing keys were provisioned. Hosted CI
-was not run. Rotation, logout, session revocation enforcement on each access-token
-request, multi-key overlap and broader abuse defenses are not implemented yet.
+was not run. OP-05.4 now implements rotation, logout and Identity session
+revocation checks. Multi-key overlap, downstream revocation enforcement and
+broader abuse defenses remain unimplemented.
+
+Login/lifecycle code also uses `auth.token`, `auth.ratelimit`, `session.dto`,
+`session.service` and `session.exception`; keep additions feature-scoped.
+
+## Authentication lifecycle (OP-05.4)
+
+See `docs/adr/0006-refresh-rotation-and-session-management.md` for the five new
+API contracts, manual commands and security decisions. Flyway V4 adds only
+`sessions.rotated_at`, its revocation check and a one-unrevoked-token-per-family
+partial unique index. Never edit applied V1–V3 migrations. Family IDs now identify
+logical sessions and JWT sid; legacy row-based SIDs resolve through family history.
+Normal rotation preserves the original expires_at and creation time and cannot
+extend absolute lifetime. Replacement cookies/access JWTs respect that deadline.
+
+Use one per-user pessimistic lock for login session insertion, rotation, logout,
+logout-all and individual revocation. A consumed-token replay revokes the whole
+family and MUST commit that revocation despite returning 401. Deliberate invalid
+refresh errors do not roll back; unexpected insert/signing failures do. Strict
+concurrent refresh produces one replacement followed by family invalidation; the
+future frontend must coordinate single-flight refresh, including across tabs.
+Do not add retry grace or delete consumed-token history without a reviewed policy.
+
+All bearer-authenticated Identity requests check active user/session-family state
+in addition to JWT cryptography. Session APIs use JWT sub and return only family
+id, userAgent, ipAddress, logical createdAt and absolute expiresAt. Other-user or
+unknown session IDs return 404. Future gateway/downstream services need their own
+revocation enforcement for immediate invalidation; no such integration exists yet.
+
+POST refresh/logout authenticate by HttpOnly cookie only and ignore Authorization
+headers. They require exact allowed Origin, `X-OpsPilot-CSRF: 1`, JSON content type
+and restricted credentialed CORS; cross-site fetch metadata is rejected. This is
+Origin/custom-header CSRF protection, not a secret CSRF-token scheme. Native
+clients must supply Origin too. Other session mutations use valid Bearer tokens;
+cookies alone never authorize them. Matching Secure/HttpOnly/SameSite/path cookie
+attributes apply to replacement and clearing. Logout is idempotent. All auth
+responses remain no-store. Refresh limits default to 20/token and 60/IP per minute
+with atomic Redis TTL counters; Redis errors fail closed, without consuming tokens.
+New origin/limit settings are listed in .env.example.
+
+Verified 2026-12-10: focused Maven clean verify passed 47 tests, including all 31
+prior tests and 16 lifecycle integration tests against disposable PostgreSQL/Redis.
+History cleanup, gateway revocation propagation, organization management and RBAC
+remain unimplemented. Hosted CI was not run; no persistent infrastructure changed.
 
 ## Frontend validation status
 
