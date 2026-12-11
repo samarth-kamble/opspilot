@@ -38,6 +38,41 @@ management:
         enabled: true
 
 identity:
+  email:
+    enabled: ${IDENTITY_EMAIL_ENABLED:false}
+    frontend-base-url: ${IDENTITY_FRONTEND_BASE_URL:http://localhost:3000}
+    from: ${IDENTITY_EMAIL_FROM:no-reply@opspilot.local}
+    smtp:
+      host: ${IDENTITY_SMTP_HOST:localhost}
+      port: ${IDENTITY_SMTP_PORT:1025}
+      username: ${IDENTITY_SMTP_USERNAME:}
+      password: ${IDENTITY_SMTP_PASSWORD:}
+      auth: ${IDENTITY_SMTP_AUTH:true}
+      starttls: ${IDENTITY_SMTP_STARTTLS:true}
+      ssl: ${IDENTITY_SMTP_SSL:false}
+      connection-timeout: ${IDENTITY_SMTP_CONNECTION_TIMEOUT:5000}
+      read-timeout: ${IDENTITY_SMTP_READ_TIMEOUT:5000}
+      write-timeout: ${IDENTITY_SMTP_WRITE_TIMEOUT:5000}
+  recovery:
+    verification-ttl: ${IDENTITY_VERIFICATION_TTL:24h}
+    reset-ttl: ${IDENTITY_PASSWORD_RESET_TTL:15m}
+    rate-window: ${IDENTITY_RECOVERY_RATE_WINDOW:15m}
+    limits:
+      registration:
+        identifier: ${IDENTITY_REGISTRATION_EMAIL_LIMIT:5}
+        ip: ${IDENTITY_REGISTRATION_IP_LIMIT:500}
+      resend:
+        identifier: ${IDENTITY_VERIFICATION_RESEND_EMAIL_LIMIT:5}
+        ip: ${IDENTITY_VERIFICATION_RESEND_IP_LIMIT:100}
+      forgot:
+        identifier: ${IDENTITY_FORGOT_PASSWORD_EMAIL_LIMIT:5}
+        ip: ${IDENTITY_FORGOT_PASSWORD_IP_LIMIT:100}
+      verify:
+        identifier: ${IDENTITY_VERIFICATION_TOKEN_LIMIT:10}
+        ip: ${IDENTITY_VERIFICATION_IP_LIMIT:100}
+      reset:
+        identifier: ${IDENTITY_PASSWORD_RESET_TOKEN_LIMIT:10}
+        ip: ${IDENTITY_PASSWORD_RESET_IP_LIMIT:100}
   invitations:
     ttl: ${IDENTITY_INVITATION_TTL:48h}
     user-limit: ${IDENTITY_INVITATION_USER_LIMIT:20}

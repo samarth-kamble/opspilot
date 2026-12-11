@@ -1,0 +1,11 @@
+OpsPilot
+
+Verify your email
+
+Hello {{name}}, confirm this email address to secure your OpsPilot account and accept organization invitations.
+
+Verify email: {{link}}
+
+Expires at {{expires}} (UTC). This link is single-use.
+
+If you did not create an OpsPilot account, ignore this message. Never share passwords or security links.

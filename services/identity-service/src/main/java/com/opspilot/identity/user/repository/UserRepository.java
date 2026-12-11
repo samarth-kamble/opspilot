@@ -21,4 +21,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Optional<User> findByEmail(String email) {
         return findByEmailIgnoreCase(User.normalizeEmail(email));
     }
+    @Query("select u.id from User u where u.email = :email")
+    Optional<UUID> findIdByEmail(@Param("email") String email);
 }

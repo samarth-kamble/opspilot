@@ -23,8 +23,11 @@ public class RegistrationService {
     private final UserRepository users;
     private final AccountRepository accounts;
     private final PasswordEncoder passwords;
+    private final com.opspilot.identity.verification.service.RecoveryService recovery;
 
-    public RegistrationService(UserRepository users, AccountRepository accounts, PasswordEncoder passwords) {
+    public RegistrationService(UserRepository users, AccountRepository accounts, PasswordEncoder passwords,
+            com.opspilot.identity.verification.service.RecoveryService recovery) {
+        this.recovery = recovery;
         this.users = users;
         this.accounts = accounts;
         this.passwords = passwords;
@@ -61,6 +64,7 @@ public class RegistrationService {
         account.setProvider(Provider.CREDENTIAL);
         account.setPasswordHash(encodedPassword);
         accounts.saveAndFlush(account);
+        recovery.registered(user);
         return new RegisterResponse(user.getId(), user.getName(), user.getEmail(), user.isEmailVerified());
     }
 }

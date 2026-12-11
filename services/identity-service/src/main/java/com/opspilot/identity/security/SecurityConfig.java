@@ -37,6 +37,8 @@ public class SecurityConfig {
                                 // below. Session administration authenticates only via Bearer headers.
                                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/auth/register",
                                                 "/api/v1/auth/login",
+                                                "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
+                                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
                                                 "/api/v1/auth/refresh", "/api/v1/auth/logout",
                                                 "/api/v1/auth/logout-all", "/api/v1/auth/sessions/**",
                                                 "/api/v1/organizations", "/api/v1/organizations/**",
@@ -55,6 +57,8 @@ public class SecurityConfig {
                                 .authorizeHttpRequests(auth -> auth
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
                                                                 "/api/v1/auth/login",
+                                                                "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
+                                                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
                                                                 "/api/v1/auth/refresh", "/api/v1/auth/logout")
                                                 .permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout-all")

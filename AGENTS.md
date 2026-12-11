@@ -14,7 +14,7 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0008 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0009 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
@@ -25,9 +25,10 @@ session management; focused verification passed 47 tests. OP-05.5 implements
 organization CRUD/soft deactivation, membership RBAC, atomic ownership transfer
 and session-bound tenant switching with current database authorization. OP-05.5A
 adds verified-email-gated invitation onboarding; focused verification passed 92
-tests on 2026-12-10. Real invitation delivery remains disabled pending an email
-adapter, and verification delivery is planned for OP-05.5B. OAuth, email delivery,
-Kafka integration, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
+tests on 2026-12-10. OP-05.5B implements email verification, password recovery and
+opt-in SMTP delivery, with 112 focused tests passing on 2026-12-11. SMTP is disabled
+by default; controlled mail adapters were tested, not real external delivery.
+OAuth, Kafka integration, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has not yet been verified. Local Compose infrastructure exists; the
@@ -479,12 +480,12 @@ Invitation listing uses bounded pagination (default 20, max 100) and safe DTOs.
 All endpoints require Bearer authentication and return no-store responses; existing
 cookie CSRF/Origin and session revocation/context checks remain intact.
 
-InvitationDelivery is a trusted narrow interface. Its default adapter returns 503
-and rolls back create/resend: no SMTP, token logging, public token-return API or
+InvitationDelivery is a trusted narrow interface. When SMTP is disabled, its default
+adapter returns 503 and rolls back create/resend: no SMTP, token logging, public token-return API or
 silent discard. Tests capture tokens in memory. Future email integration must
 address commit-aware reliable delivery and secure secret handling; synchronous
-test delivery does not establish database/email atomicity. OP-05.5B remains needed
-before public development acceptance can be demonstrated end to end.
+test delivery does not establish database/email atomicity. OP-05.5B now provides
+opt-in SMTP delivery and real email verification, as documented below.
 
 Config: IDENTITY_INVITATION_TTL defaults 48h; IDENTITY_INVITATION_USER_LIMIT 20;
 IDENTITY_INVITATION_ORGANIZATION_LIMIT 100; IDENTITY_INVITATION_RATE_WINDOW 1h.
@@ -502,6 +503,82 @@ transaction/delivery rollback, hash-only storage, database constraints, bounded
 listing and Redis limits/expiration/failure. Git whitespace/scope checks passed.
 No dependencies, selected versions, unrelated services, persistent databases or
 volumes changed. Hosted CI and real email delivery were not executed.
+
+## Email verification, password recovery and delivery (OP-05.5B)
+
+See `docs/adr/0009-email-verification-password-recovery-and-delivery.md` for API
+contracts, all environment variables, Mailpit instructions and manual curl checks.
+The Boot-managed Mail starter is the only new dependency. Keep reusable delivery
+in `email.service`, recovery controllers/DTOs/services in `verification`, Redis
+policies in `auth.ratelimit`, and settings in `config`. HTML/text templates live
+under `templates/email` for verification, password reset, invitation and password
+changed messages. Escape HTML values, keep subjects fixed and never log bodies,
+raw tokens, hashes, passwords or SMTP credentials.
+
+POST auth/verify-email and auth/reset-password return 204; auth/resend-verification
+and auth/forgot-password return the same generic 202 for all eligible/ineligible
+addresses. Enqueue requests before account lookup so SMTP/database eligibility
+latency does not appear in HTTP responses. DTOs validate normalized emails,
+43-character opaque tokens and the existing password policy. Only active credential
+accounts receive reset tokens; OAuth-only accounts do not. Login remains available
+to unverified users. Invitations still require verified email ownership.
+
+Registration atomically stores its verification request with the user/account.
+Verification defaults to 24h, password reset to 15m. Only SHA-256 token hashes are
+stored. Existing verification identifiers use the user UUID for these new flows;
+existing indexes suffice, so no V7 is added. Acquire the per-user lock before
+issuing/consuming tokens, reload entities after a scalar owner lookup, enforce type
+and expiry, and consume previous outstanding tokens when replacing them. Any future
+email-change flow must invalidate both token purposes under that same lock.
+Reset atomically updates BCrypt credentials, consumes all reset tokens and revokes
+all sessions/families. It never automatically authenticates. Old Identity access
+and refresh tokens are rejected through existing revocation enforcement.
+
+SMTP and security notifications execute only after commit, on a bounded in-memory
+executor (2 workers, queue 100). Never hold database locks during SMTP. Mail failure
+cannot undo committed registration/reset. Enabled SMTP invitation delivery also
+runs after commit; failures leave PENDING state and require an authorized resend.
+The queue is best-effort, loses work on restart/saturation and has no exactly-once
+or automatic retry guarantee. Future Notification Service/Kafka/outbox integration
+needs reviewed durable delivery and secure handling before persisting any secrets.
+
+IDENTITY_EMAIL_ENABLED is false by default. Production enabled mail requires
+SMTP authentication, STARTTLS or implicit TLS, HTTPS frontend links and bounded
+connection/read/write timeouts (5000ms default, max 30000ms). Mailpit requires an
+explicit local-dev profile plus AUTH=false and STARTTLS=false at localhost:1025;
+Compose now includes a loopback-only Mailpit service for explicitly authorized local verification.
+Use only the trusted configured frontend URL, never request Host headers; links
+carry tokens in fragments. Future frontend handlers must remove fragments from
+history, POST tokens, avoid analytics/leakage and never consume tokens on GET.
+
+Registration, resend, forgot, verify and reset use separate configurable Redis
+identifier/socket-peer-IP counters with atomic expiration. Keys contain hashed
+identifiers; requests count without checking account existence. Redis failure
+returns generic 503, limits 429/Retry-After. Existing login/refresh/invitation limits,
+CSRF/Origin rules, JWT validation and default-deny security remain intact.
+
+Verified 2026-12-11: focused `./mvnw -B -ntp -pl services/identity-service -am clean verify`
+passed 112 tests with zero failures/errors/skips: all 92 regressions, 17 recovery
+integration tests and 3 email configuration tests. Disposable PostgreSQL/Redis and
+a recording JavaMailSender verified multipart messages, escaping, verification,
+replacement/expiry/type separation, concurrent consumption, password hashing and
+validation, full session revocation, rollback, post-commit SMTP failures/recovery,
+verified invitation onboarding and Redis fail-closed behavior. JAR packaging and
+schema validation passed. Git whitespace/scope checks passed. No real email, Mailpit,
+hosted CI or production deployment was exercised; Compose, existing migrations,
+persistent databases, unrelated services and selected dependency versions are unchanged.
+
+Local pre-OAuth verification on 2026-12-11 passed 217 asserted deployed API
+requests, actual Mailpit delivery of all four email types, Flyway V1–V6 checks and
+the 112-test Maven lifecycle. PostgreSQL/Redis volumes were preserved. The Postman
+v2.1 collection is `docs/postman/OpsPilot-Identity-Service.postman_collection.json`;
+all 31 exposed routes are represented. Destructive/reuse requests are opt-in and
+exported credential/token variables are empty. Mailpit binds only 127.0.0.1.
+An unrelated project owns default ports 1025/8025; this workspace uses SMTP 11025
+and UI/API 18025 via OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.
+Set collection mailpitUrl to http://localhost:18025 here; its exported default
+remains http://localhost:8025. All four mail types were rechecked on OpsPilot's own
+instance after resolving this collision; no unrelated containers were stopped.
 
 ## Frontend validation status
 

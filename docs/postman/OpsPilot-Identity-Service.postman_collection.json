@@ -1,0 +1,2550 @@
+{
+  "info": {
+    "name": "OpsPilot — Identity Service (OP-05.1–OP-05.5B)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Workspace port note: another project currently owns localhost:1025/8025. OpsPilot Mailpit runs on localhost:11025 (SMTP) / localhost:18025 (UI/API). Set this collection's mailpitUrl to http://localhost:18025 for this workspace. Its exported default remains the requested http://localhost:8025. Configure Compose host ports with OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.\n\nLocal development only. Start Identity on :8081 with local-dev, PostgreSQL, Redis, JWT keys and SMTP-enabled Mailpit (:1025, UI/API :8025). No real credentials or tokens are included. All secrets and disposable email/password values begin empty and are populated locally at runtime. Clear runtime secrets before exporting/sharing.\n\nOrdered happy path: run folders top-to-bottom with runDestructive=false and runTokenReuse=false. This creates and verifies two disposable accounts, logs them in, inspects recovery messages, rotates the primary session, creates separate organizations, switches the primary tenant, and invites/accepts the secondary user. Membership and security assertions follow. Clear testEmail, secondaryEmail, resource IDs, tokens and organizationSlug before starting another disposable run. Individual requests can be sent after supplying their documented prerequisites.\n\nMailpit helper requests are OPTIONAL: they poll the LOCAL API for the newest message matching the exact recipient and subject, retrieve its body and capture fragment tokens. If unavailable, skip helpers and manually copy only the 43-character token after #token= from the relevant latest Mailpit email into verificationToken, secondaryVerificationToken, resetToken or invitationToken. Frontend pages are not implemented; POST the token to the API. Never use these unauthenticated Mailpit requests against production.\n\nCookie handling: enable the Postman cookie jar. Under local-dev the HttpOnly SameSite=Strict refresh cookie is intentionally non-Secure on HTTP, Path=/api/v1/auth; primary Login and Refresh store it automatically. Secondary Login disables cookies so it cannot overwrite the primary device. Refresh/logout use Origin, X-OpsPilot-CSRF: 1, Content-Type: application/json and no Bearer auth. Use localhost consistently, not a mixture of localhost/127.0.0.1. Do not coordinate simultaneous refreshes: strict token replay revokes the family.\n\nDestructive and reuse folders are guarded and skipped by default, even during a whole-collection run. Enable their flags ONLY after review, then run selected requests individually with suitable fixtures; they are not a second automatic happy path. Reset, role changes, removal, transfer, logout and deactivation intentionally change state. Transfer/tenant changes require replacing the access JWT via Refresh. Rejection/revocation need a still-PENDING invitation and a verified matching recipient. Reuse tests create an isolated login family with cookies disabled and do not replace the normal cookie jar/accessToken. Session revocation is enforced by Identity, not yet gateway/downstream services.\n\nCoverage: all 28 controller method/path endpoints plus 3 exposed Actuator health/probe GET endpoints. Optional Mailpit routes and OPTIONS preflights are helpers, not Identity endpoints. Expected statuses are assertions for the specified fixture state. Rate limits use original configured defaults and must not be bypassed or reset on shared Redis."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "frontendOrigin",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "mailpitUrl",
+      "value": "http://localhost:8025",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondaryAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "organizationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "membershipId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "familyId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitationToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "verificationToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "invitationExpiresAt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondaryEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondaryUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondaryVerificationToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondaryFamilyId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "foreignOrganizationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "organizationSlug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ownerMembershipId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "newTestPassword",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "page",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "pageSize",
+      "value": "20",
+      "type": "string"
+    },
+    {
+      "key": "runDestructive",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "runTokenReuse",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "reuseAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reuseRefreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reuseReplacementToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "rateLimitEmail",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "forgotEmailLimit",
+      "value": "5",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const cv = pm.collectionVariables;",
+          "if (pm.info.requestName.startsWith('[D]') && cv.get('runDestructive') !== 'true') pm.execution.skipRequest();",
+          "if (pm.info.requestName.startsWith('[REUSE]') && cv.get('runTokenReuse') !== 'true') pm.execution.skipRequest();",
+          "const guid = () => pm.variables.replaceIn('{{$guid}}');",
+          "if (!cv.get('testEmail')) cv.set('testEmail', 'opspilot-' + guid() + '@example.test');",
+          "if (!cv.get('secondaryEmail')) cv.set('secondaryEmail', 'opspilot-member-' + guid() + '@example.test');",
+          "if (!cv.get('testPassword')) cv.set('testPassword', 'OpsPilot-local-' + guid());",
+          "if (!cv.get('newTestPassword')) cv.set('newTestPassword', 'OpsPilot-changed-' + guid());",
+          "if (!cv.get('organizationSlug')) cv.set('organizationSlug', 'opspilot-' + guid());"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Health and JWKS",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Public GET health/probe. Details are hidden.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Healthy',()=>pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health/liveness",
+            "description": "Public GET health/probe. Details are hidden.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Healthy',()=>pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health/readiness",
+            "description": "Public GET health/probe. Details are hidden.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Healthy',()=>pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public JWKS",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/.well-known/jwks.json",
+            "description": "Public RSA signing key only; kid is stable.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Public RSA key',()=>pm.response.json().keys.forEach(k=>{pm.expect(k.kty).to.eql('RSA');pm.expect(k).not.to.have.property('d');}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Registration and Login",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Primary registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Creates an independent disposable account. A verification email is sent asynchronously. Duplicate email returns 409. Minimum 15 characters, maximum 72 UTF-8 password bytes.\nExpected HTTP 201.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Primary disposable user\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('userId', b.id);",
+                  "}",
+                  "pm.test('Safe user response',()=>{const b=pm.response.json();pm.expect(b.emailVerified).to.eql(false);pm.expect(b).not.to.have.property('password');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Primary login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Captures primary JWT/user/family. Keep Postman cookie jar enabled for HttpOnly refresh cookie.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "pm.test('Bearer response',()=>{pm.expect(b.tokenType).to.eql('Bearer');pm.expect(b.expiresIn).to.be.above(0);});",
+                  "pm.collectionVariables.set('userId', b.user.id);pm.collectionVariables.set('familyId', JSON.parse(require('buffer').Buffer.from(b.accessToken.split('.')[1],'base64').toString()).sid);",
+                  "}",
+                  "pm.test('Refresh cookie policy',()=>{const c=pm.response.headers.get('Set-Cookie')||'';pm.expect(c).to.include('HttpOnly');pm.expect(c).to.include('SameSite=Strict');pm.expect(c).to.include('Path=/api/v1/auth');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Secondary registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Creates an independent disposable account. A verification email is sent asynchronously. Duplicate email returns 409. Minimum 15 characters, maximum 72 UTF-8 password bytes.\nExpected HTTP 201.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Secondary disposable user\",\n  \"email\": \"{{secondaryEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('secondaryUserId', b.id);",
+                  "}",
+                  "pm.test('Safe user response',()=>{const b=pm.response.json();pm.expect(b.emailVerified).to.eql(false);pm.expect(b).not.to.have.property('password');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Secondary login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Captures secondary JWT; cookie jar disabled to preserve primary session.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{secondaryEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('secondaryAccessToken', b.accessToken);",
+                  "pm.test('Bearer response',()=>{pm.expect(b.tokenType).to.eql('Bearer');pm.expect(b.expiresIn).to.be.above(0);});",
+                  "pm.collectionVariables.set('secondaryUserId', b.user.id);pm.collectionVariables.set('secondaryFamilyId', JSON.parse(require('buffer').Buffer.from(b.accessToken.split('.')[1],'base64').toString()).sid);",
+                  "}",
+                  "pm.test('Refresh cookie policy',()=>{const c=pm.response.headers.get('Set-Cookie')||'';pm.expect(c).to.include('HttpOnly');pm.expect(c).to.include('SameSite=Strict');pm.expect(c).to.include('Path=/api/v1/auth');});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Email Verification",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Mailpit — primary verification",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpitUrl}}/api/v1/search?query=to:{{testEmail}}",
+              "host": [
+                "{{mailpitUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{testEmail}}"
+                }
+              ]
+            },
+            "description": "OPTIONAL local-only helper. Polls exact recipient/subject, then retrieves body and captures verificationToken. Skip and fill the variable manually if Mailpit API is unavailable.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "const recipient=pm.collectionVariables.get('testEmail');",
+                  "const subject='Verify your OpsPilot email';",
+                  "const base=pm.collectionVariables.get('mailpitUrl');",
+                  "const expectedExpiry=subject==='Your OpsPilot organization invitation' ? pm.collectionVariables.get('invitationExpiresAt') : '';",
+                  "function inspect(data,attempt){",
+                  " const messages=(data.messages||[]).filter(m=>m.Subject===subject && (m.To||[]).some(t=>t.Address===recipient));",
+                  " if(!messages.length){",
+                  "  if(attempt>=20){pm.test('Mail delivered for this recipient',()=>pm.expect.fail('Read Mailpit manually and populate verificationToken'));return;}",
+                  "  setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(e){pm.test('Local Mailpit available',()=>pm.expect.fail('Mailpit unavailable'));return;}inspect(r.json(),attempt+1);}),250);return;",
+                  " }",
+                  " function candidate(index){",
+                  "  if(index>=messages.length){",
+                  "   if(attempt>=20){pm.test('Latest issued email delivered',()=>pm.expect.fail('Populate verificationToken manually from the latest issued link'));return;}",
+                  "   setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(!e)inspect(r.json(),attempt+1);}),250);return;",
+                  "  }",
+                  "  pm.sendRequest(base+'/api/v1/message/'+messages[index].ID,(error,response)=>{",
+                  "   pm.test('Read local Mailpit message',()=>pm.expect(error).to.eql(null));if(error)return;",
+                  "   const message=response.json();",
+                  "   const expires=(message.Text||'').match(/Expires at ([^ ]+) \\(UTC\\)/);",
+                  "   if(expectedExpiry && (!expires || Date.parse(expires[1])!==Date.parse(expectedExpiry))){candidate(index+1);return;}",
+                  "   const match=((message.Text||'')+' '+(message.HTML||'')).match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "   pm.test('Opaque token in trusted email',()=>pm.expect(match).not.to.eql(null));",
+                  "   if(match)pm.collectionVariables.set('verificationToken',match[1]);",
+                  "  });",
+                  " }",
+                  " candidate(0);",
+                  "}",
+                  "if(pm.response.code===200)inspect(pm.response.json(),0);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Verify primary email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/verify-email",
+            "description": "Use the latest primary verification token. Single-use; required before invitation acceptance.\nExpected HTTP 204.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verificationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit — secondary verification",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpitUrl}}/api/v1/search?query=to:{{secondaryEmail}}",
+              "host": [
+                "{{mailpitUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{secondaryEmail}}"
+                }
+              ]
+            },
+            "description": "OPTIONAL local-only helper. Polls exact recipient/subject, then retrieves body and captures secondaryVerificationToken. Skip and fill the variable manually if Mailpit API is unavailable.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "const recipient=pm.collectionVariables.get('secondaryEmail');",
+                  "const subject='Verify your OpsPilot email';",
+                  "const base=pm.collectionVariables.get('mailpitUrl');",
+                  "const expectedExpiry=subject==='Your OpsPilot organization invitation' ? pm.collectionVariables.get('invitationExpiresAt') : '';",
+                  "function inspect(data,attempt){",
+                  " const messages=(data.messages||[]).filter(m=>m.Subject===subject && (m.To||[]).some(t=>t.Address===recipient));",
+                  " if(!messages.length){",
+                  "  if(attempt>=20){pm.test('Mail delivered for this recipient',()=>pm.expect.fail('Read Mailpit manually and populate secondaryVerificationToken'));return;}",
+                  "  setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(e){pm.test('Local Mailpit available',()=>pm.expect.fail('Mailpit unavailable'));return;}inspect(r.json(),attempt+1);}),250);return;",
+                  " }",
+                  " function candidate(index){",
+                  "  if(index>=messages.length){",
+                  "   if(attempt>=20){pm.test('Latest issued email delivered',()=>pm.expect.fail('Populate secondaryVerificationToken manually from the latest issued link'));return;}",
+                  "   setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(!e)inspect(r.json(),attempt+1);}),250);return;",
+                  "  }",
+                  "  pm.sendRequest(base+'/api/v1/message/'+messages[index].ID,(error,response)=>{",
+                  "   pm.test('Read local Mailpit message',()=>pm.expect(error).to.eql(null));if(error)return;",
+                  "   const message=response.json();",
+                  "   const expires=(message.Text||'').match(/Expires at ([^ ]+) \\(UTC\\)/);",
+                  "   if(expectedExpiry && (!expires || Date.parse(expires[1])!==Date.parse(expectedExpiry))){candidate(index+1);return;}",
+                  "   const match=((message.Text||'')+' '+(message.HTML||'')).match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "   pm.test('Opaque token in trusted email',()=>pm.expect(match).not.to.eql(null));",
+                  "   if(match)pm.collectionVariables.set('secondaryVerificationToken',match[1]);",
+                  "  });",
+                  " }",
+                  " candidate(0);",
+                  "}",
+                  "if(pm.response.code===200)inspect(pm.response.json(),0);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Verify secondary email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/verify-email",
+            "description": "Verifies secondary email ownership; matching registration alone is insufficient.\nExpected HTTP 204.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{secondaryVerificationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend verification (generic, already verified)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/resend-verification",
+            "description": "Same generic 202 for missing, inactive, verified and eligible accounts. On an unverified account this invalidates previous verification links.\nExpected HTTP 202.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 202', () => pm.response.to.have.status(202));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "pm.test('Generic message',()=>pm.expect(pm.response.json()).to.have.property('message'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Password Recovery",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Forgot password — request only",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/forgot-password",
+            "description": "Generic 202. Active credential accounts receive a 15-minute reset link; older reset tokens are consumed. This alone does not change the password or sessions.\nExpected HTTP 202.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 202', () => pm.response.to.have.status(202));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit — password reset",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpitUrl}}/api/v1/search?query=to:{{testEmail}}",
+              "host": [
+                "{{mailpitUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{testEmail}}"
+                }
+              ]
+            },
+            "description": "OPTIONAL local-only helper. Polls exact recipient/subject, then retrieves body and captures resetToken. Skip and fill the variable manually if Mailpit API is unavailable.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "const recipient=pm.collectionVariables.get('testEmail');",
+                  "const subject='Reset your OpsPilot password';",
+                  "const base=pm.collectionVariables.get('mailpitUrl');",
+                  "const expectedExpiry=subject==='Your OpsPilot organization invitation' ? pm.collectionVariables.get('invitationExpiresAt') : '';",
+                  "function inspect(data,attempt){",
+                  " const messages=(data.messages||[]).filter(m=>m.Subject===subject && (m.To||[]).some(t=>t.Address===recipient));",
+                  " if(!messages.length){",
+                  "  if(attempt>=20){pm.test('Mail delivered for this recipient',()=>pm.expect.fail('Read Mailpit manually and populate resetToken'));return;}",
+                  "  setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(e){pm.test('Local Mailpit available',()=>pm.expect.fail('Mailpit unavailable'));return;}inspect(r.json(),attempt+1);}),250);return;",
+                  " }",
+                  " function candidate(index){",
+                  "  if(index>=messages.length){",
+                  "   if(attempt>=20){pm.test('Latest issued email delivered',()=>pm.expect.fail('Populate resetToken manually from the latest issued link'));return;}",
+                  "   setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(!e)inspect(r.json(),attempt+1);}),250);return;",
+                  "  }",
+                  "  pm.sendRequest(base+'/api/v1/message/'+messages[index].ID,(error,response)=>{",
+                  "   pm.test('Read local Mailpit message',()=>pm.expect(error).to.eql(null));if(error)return;",
+                  "   const message=response.json();",
+                  "   const expires=(message.Text||'').match(/Expires at ([^ ]+) \\(UTC\\)/);",
+                  "   if(expectedExpiry && (!expires || Date.parse(expires[1])!==Date.parse(expectedExpiry))){candidate(index+1);return;}",
+                  "   const match=((message.Text||'')+' '+(message.HTML||'')).match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "   pm.test('Opaque token in trusted email',()=>pm.expect(match).not.to.eql(null));",
+                  "   if(match)pm.collectionVariables.set('resetToken',match[1]);",
+                  "  });",
+                  " }",
+                  " candidate(0);",
+                  "}",
+                  "if(pm.response.code===200)inspect(pm.response.json(),0);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refresh and Logout",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Refresh primary session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}",
+                "type": "text"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "Rotates the cookie; preserves family/absolute expiry and revalidates tenant membership. Send once, sequentially. Postman stores replacement cookie automatically.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "pm.test('Bearer response',()=>{pm.expect(b.tokenType).to.eql('Bearer');pm.expect(b.expiresIn).to.be.above(0);});",
+                  "pm.collectionVariables.set('userId', b.user.id);pm.collectionVariables.set('familyId', JSON.parse(require('buffer').Buffer.from(b.accessToken.split('.')[1],'base64').toString()).sid);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Session Management",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "List primary logical sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "Requires active primary Bearer. IDs are family UUIDs, not physical refresh rows. Use captured familyId or choose another own session for revocation.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.test('Safe logical-session metadata',()=>b.forEach(s=>{pm.expect(s).to.have.all.keys('id','userAgent','ipAddress','createdAt','expiresAt');}));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Organizations",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Create primary organization",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations",
+            "description": "Atomically creates organization and OWNER membership; slug uniqueness is case-insensitive.\nExpected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman disposable organization\",\n  \"slug\": \"{{organizationSlug}}\",\n  \"logo\": \"https://example.test/logo.svg\",\n  \"metadata\": {\n    \"purpose\": \"local disposable testing\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('organizationId', b.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create secondary foreign organization",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations",
+            "description": "Creates a tenant inaccessible to primary user, for cross-tenant negative assertions.\nExpected HTTP 201.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondaryAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman foreign tenant\",\n  \"slug\": \"{{organizationSlug}}-foreign\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('foreignOrganizationId', b.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List own organizations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations",
+            "description": "Only organizations accessible to the JWT subject are listed.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "pm.test('Only own tenants',()=>pm.expect(pm.response.json().some(o=>o.id===pm.collectionVariables.get('foreignOrganizationId'))).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get primary organization",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}",
+            "description": "Only active organizations where caller is a member are accessible.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update organization details",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}",
+            "description": "OWNER or ADMIN may update name, slug, optional logo/metadata. Null/omitted fields remain unchanged; empty logo clears it.\nExpected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated Postman organization\",\n  \"metadata\": {\n    \"purpose\": \"local disposable testing\",\n    \"updated\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Activate primary organization",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/activate",
+            "description": "Updates this logical session, returns replacement access JWT with trusted org_id/role. Prior unscoped/different-context JWTs are stale. Does not rotate refresh cookie.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "pm.test('Bearer response',()=>{pm.expect(b.tokenType).to.eql('Bearer');pm.expect(b.expiresIn).to.be.above(0);});",
+                  "pm.collectionVariables.set('userId', b.user.id);pm.collectionVariables.set('familyId', JSON.parse(require('buffer').Buffer.from(b.accessToken.split('.')[1],'base64').toString()).sid);pm.test('Tenant claims',()=>{const p=JSON.parse(require('buffer').Buffer.from(b.accessToken.split('.')[1],'base64').toString());pm.expect(p.org_id).to.eql(pm.collectionVariables.get('organizationId'));pm.expect(p.role).to.eql('OWNER');});",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Memberships and RBAC",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "List organization members",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/members",
+            "description": "All organization members can read safe directory fields. memberId paths use membership UUID, not user UUID.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "const owner=b.find(m=>m.userId===pm.collectionVariables.get('userId'));if(owner)pm.collectionVariables.set('ownerMembershipId',owner.id);const member=b.find(m=>m.userId===pm.collectionVariables.get('secondaryUserId'));if(member)pm.collectionVariables.set('membershipId',member.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Organization Invitations",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Invite secondary user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/invitations",
+            "description": "OWNER may invite ADMIN/ENGINEER/VIEWER; ADMIN only ENGINEER/VIEWER. Requires secondary not yet a member. Returns metadata, never token/hash.\nExpected HTTP 201.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{secondaryEmail}}\",\n  \"role\": \"ENGINEER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('invitationId', b.id);pm.collectionVariables.set('invitationExpiresAt', b.expiresAt);",
+                  "}",
+                  "pm.test('No credential material',()=>{const b=pm.response.json();pm.expect(b).not.to.have.property('token');pm.expect(b).not.to.have.property('tokenHash');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List paginated invitations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/invitations?page={{page}}&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organizations",
+                "{{organizationId}}",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "{{page}}"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            },
+            "description": "OWNER sees all roles; ADMIN only ENGINEER/VIEWER. Size 1–100; page 0–1000000.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "pm.test('Bounded page',()=>{const p=pm.response.json();pm.expect(p.items).to.be.an('array');pm.expect(p.size).to.be.at.most(100);pm.expect(p.hasNext).to.be.a('boolean');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resend pending invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/invitations/{{invitationId}}/resend",
+            "description": "Invalidates previous token; checks current acting and original inviter authority. SMTP sends after commit. On failure, resend later; no exactly-once guarantee.\nExpected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('invitationExpiresAt', b.expiresAt);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mailpit — latest invitation",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpitUrl}}/api/v1/search?query=to:{{secondaryEmail}}",
+              "host": [
+                "{{mailpitUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "to:{{secondaryEmail}}"
+                }
+              ]
+            },
+            "description": "OPTIONAL local-only helper. Polls exact recipient/subject, then retrieves body and captures invitationToken. Skip and fill the variable manually if Mailpit API is unavailable.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "const recipient=pm.collectionVariables.get('secondaryEmail');",
+                  "const subject='Your OpsPilot organization invitation';",
+                  "const base=pm.collectionVariables.get('mailpitUrl');",
+                  "const expectedExpiry=subject==='Your OpsPilot organization invitation' ? pm.collectionVariables.get('invitationExpiresAt') : '';",
+                  "function inspect(data,attempt){",
+                  " const messages=(data.messages||[]).filter(m=>m.Subject===subject && (m.To||[]).some(t=>t.Address===recipient));",
+                  " if(!messages.length){",
+                  "  if(attempt>=20){pm.test('Mail delivered for this recipient',()=>pm.expect.fail('Read Mailpit manually and populate invitationToken'));return;}",
+                  "  setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(e){pm.test('Local Mailpit available',()=>pm.expect.fail('Mailpit unavailable'));return;}inspect(r.json(),attempt+1);}),250);return;",
+                  " }",
+                  " function candidate(index){",
+                  "  if(index>=messages.length){",
+                  "   if(attempt>=20){pm.test('Latest issued email delivered',()=>pm.expect.fail('Populate invitationToken manually from the latest issued link'));return;}",
+                  "   setTimeout(()=>pm.sendRequest(base+'/api/v1/search?query='+encodeURIComponent('to:'+recipient),(e,r)=>{if(!e)inspect(r.json(),attempt+1);}),250);return;",
+                  "  }",
+                  "  pm.sendRequest(base+'/api/v1/message/'+messages[index].ID,(error,response)=>{",
+                  "   pm.test('Read local Mailpit message',()=>pm.expect(error).to.eql(null));if(error)return;",
+                  "   const message=response.json();",
+                  "   const expires=(message.Text||'').match(/Expires at ([^ ]+) \\(UTC\\)/);",
+                  "   if(expectedExpiry && (!expires || Date.parse(expires[1])!==Date.parse(expectedExpiry))){candidate(index+1);return;}",
+                  "   const match=((message.Text||'')+' '+(message.HTML||'')).match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "   pm.test('Opaque token in trusted email',()=>pm.expect(match).not.to.eql(null));",
+                  "   if(match)pm.collectionVariables.set('invitationToken',match[1]);",
+                  "  });",
+                  " }",
+                  " candidate(0);",
+                  "}",
+                  "if(pm.response.code===200)inspect(pm.response.json(),0);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Accept as verified secondary user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/invitations/accept",
+            "description": "Requires active verified secondary email matching recipient. Creates membership atomically. Does not switch tenant or log the user in.\nExpected HTTP 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondaryAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('membershipId', b.membershipId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read accepted membership directory",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/members",
+            "description": "Now the secondary ENGINEER may read this tenant. Capture its membership UUID from acceptance.\nExpected HTTP 200.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondaryAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Security and Negative Tests",
+      "description": "Run in displayed order with documented prerequisites.",
+      "item": [
+        {
+          "name": "Registration validation rejects short password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "description": "Invalid email/password should fail Bean Validation without rejected values in errors.\nExpected HTTP 400.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Invalid\",\n  \"email\": \"invalid\",\n  \"password\": \"short\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Generic invalid login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Unknown/wrong-password/inactive accounts use generic errors; this request does not alter the cookie jar.\nExpected HTTP 401.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"incorrect-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Unauthorized session listing",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "No Bearer token; cookies alone cannot authenticate session administration.\nExpected HTTP 401.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "Invalid JWT rejected",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "Malformed JWT cannot access protected Identity endpoints.\nExpected HTTP 401.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "invalid.jwt.value",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-tenant organization hidden",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{foreignOrganizationId}}",
+            "description": "Primary OWNER in its own tenant has no membership in secondary foreign tenant.\nExpected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ENGINEER cannot invite ADMIN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/invitations",
+            "description": "Secondary ENGINEER lacks organization administrative permission. No invitation created.\nExpected HTTP 403.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondaryAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"new-member@example.test\",\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invitation replay rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/invitations/accept",
+            "description": "After normal acceptance, the invitation is consumed; no duplicate membership.\nExpected HTTP 409.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondaryAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bounded pagination enforced",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/invitations?page=0&size=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organizations",
+                "{{organizationId}}",
+                "invitations"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "101"
+                }
+              ]
+            },
+            "description": "Size exceeds maximum 100.\nExpected HTTP 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CSRF missing Origin rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "Missing Origin/custom-header must reject before consuming the refresh cookie.\nExpected HTTP 403.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CSRF disallowed Origin rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "https://untrusted.example",
+                "type": "text"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": "Disallowed Origin must not log out the current session.\nExpected HTTP 403.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS allowed frontend preflight",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}",
+                "type": "text"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "GET",
+                "type": "text"
+              },
+              {
+                "key": "Access-Control-Request-Headers",
+                "value": "Authorization",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "Allowed preflight; response body may be empty.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "pm.test('Allowed CORS origin',()=>pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql(pm.collectionVariables.get('frontendOrigin')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CORS foreign frontend rejected",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://untrusted.example",
+                "type": "text"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "GET",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "Spring may return plaintext for this CORS rejection; do not require JSON.\nExpected HTTP 403.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unimplemented endpoint denied",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/unimplemented",
+            "description": "Checks deny-by-default; this is deliberately not an implemented API route.\nExpected HTTP 403."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403', () => pm.response.to.have.status(403));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Destructive Operations — opt-in",
+      "description": "Guarded opt-in; run only selected prepared requests.",
+      "item": [
+        {
+          "name": "[D] Reset password and revoke all sessions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/reset-password",
+            "description": "Requires unexpired latest resetToken. Changes password and revokes every family; no automatic login. Afterwards log in using newTestPassword (replace testPassword manually).\nExpected HTTP 204.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"{{newTestPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Revoke selected own logical session",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions/{{familyId}}",
+            "description": "Revokes the selected owned family, including caller if its familyId is selected. Further protected requests require login.\nExpected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Logout current device (idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}",
+                "type": "text"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "description": "Cookie-authenticated, clears matching cookie and revokes family. Repeat remains 204. No Bearer required.\nExpected HTTP 204.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Logout every device",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/logout-all",
+            "description": "Requires valid primary Bearer. Revokes every subject family and clears caller cookie.\nExpected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Change secondary membership role",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/members/{{membershipId}}",
+            "description": "OWNER may manage ADMIN/ENGINEER/VIEWER; ADMIN only ENGINEER/VIEWER. OWNER cannot be granted via PATCH. Role changes invalidate stale scoped JWTs.\nExpected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"VIEWER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Transfer ownership to secondary member",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/transfer-ownership",
+            "description": "Caller must currently be OWNER; target existing active member. Atomically grants OWNER and demotes caller to ADMIN. Refresh immediately for updated claims.\nExpected HTTP 204.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberId\": \"{{membershipId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Remove secondary membership",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/members/{{membershipId}}",
+            "description": "Requires appropriate administrator. Clears all historical session organization references. Last OWNER cannot be removed.\nExpected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Reject a pending invitation as recipient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/invitations/reject",
+            "description": "Requires a NEW pending invitation to this verified secondary recipient; the normal happy-path token is already ACCEPTED. Use a separate disposable verified recipient or remove membership and re-invite before replacing variables.\nExpected HTTP 204.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{secondaryAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invitationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Revoke a pending invitation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/invitations/{{invitationId}}",
+            "description": "Use a PENDING invitation; already REVOKED remains 204. The happy-path ACCEPTED invitation returns 409, so prepare a fresh candidate first.\nExpected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Deactivate organization",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}",
+            "description": "OWNER only. Soft deletion clears session organization context; stale scoped JWTs fail. Primary is no longer OWNER after ownership transfer; use the new OWNER token if transferred.\nExpected HTTP 204."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204', () => pm.response.to.have.status(204));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Protect last OWNER",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/organizations/{{organizationId}}/members/{{ownerMembershipId}}",
+            "description": "Safe negative assertion: removal of the sole OWNER must fail without changing membership.\nExpected HTTP 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Foreign family revocation denied",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions/{{secondaryFamilyId}}",
+            "description": "Cannot revoke a different user session; no state change expected.\nExpected HTTP 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] Exercise forgot-password rate limit on missing identifier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/forgot-password",
+            "description": "Opt-in only. Seeds the configured email quota on a fresh nonexistent disposable address, then asserts 429. Default quota is 5; set forgotEmailLimit to match your configuration. Charges the shared IP counter; never run against production.\nExpected HTTP 429.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{rateLimitEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('runDestructive') !== 'true') { pm.execution.skipRequest(); } else {",
+                  "const email='opspilot-rate-'+pm.variables.replaceIn('{{$guid}}')+'@example.test';",
+                  "pm.collectionVariables.set('rateLimitEmail',email);",
+                  "const count=Number(pm.collectionVariables.get('forgotEmailLimit')||5);",
+                  "function seed(i){if(i>=count)return;pm.sendRequest({url:pm.collectionVariables.get('baseUrl')+'/api/v1/auth/forgot-password',method:'POST',header:{'Content-Type':'application/json'},body:{mode:'raw',raw:JSON.stringify({email})}},(error,response)=>{pm.test('Rate fixture request accepted',()=>{pm.expect(error).to.eql(null);pm.expect(response.code).to.eql(202);});if(!error)seed(i+1);});}seed(0);",
+                  "if (!Number.isInteger(count) || count < 1 || count > 20) throw new Error('forgotEmailLimit must be an integer from 1 to 20');",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 429', () => pm.response.to.have.status(429));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));",
+                  "pm.test('Retry-After supplied',()=>pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Token Reuse Tests — opt-in",
+      "description": "Guarded opt-in; run only selected prepared requests.",
+      "item": [
+        {
+          "name": "[REUSE] Login isolated disposable family",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Opt-in only. Disables automatic cookies and captures an isolated family for destructive replay. Leaves ordinary accessToken and cookie jar untouched.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('reuseAccessToken',b.accessToken);const c=pm.response.headers.get('Set-Cookie')||'';const m=c.match(/opspilot_refresh=([^;]+)/);if(m)pm.collectionVariables.set('reuseRefreshToken',m[1]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "[REUSE] Rotate isolated cookie once",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}",
+                "type": "text"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "opspilot_refresh={{reuseRefreshToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "Uses the saved ORIGINAL cookie; captures replacement separately without overwriting original. Execute exactly once.\nExpected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ([200,201].includes(pm.response.code)) {",
+                  "const b=pm.response.json();",
+                  "pm.collectionVariables.set('reuseAccessToken',b.accessToken);const m=(pm.response.headers.get('Set-Cookie')||'').match(/opspilot_refresh=([^;]+)/);if(m)pm.collectionVariables.set('reuseReplacementToken',m[1]);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "[REUSE] Replay original cookie — revokes family",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}",
+                "type": "text"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1",
+                "type": "text"
+              },
+              {
+                "key": "Cookie",
+                "value": "opspilot_refresh={{reuseRefreshToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "Strict replay detection must commit family revocation despite returning 401. Never execute with a normal family you need to retain.\nExpected HTTP 401.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "[REUSE] Assert isolated family JWT revoked",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "The access JWT issued during isolated rotation must now be rejected.\nExpected HTTP 401.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{reuseAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Sensitive response is not cached', () => pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'));",
+                  "if ((pm.response.headers.get('Content-Type') || '').includes('json')) pm.test('ProblemDetail status', () => pm.expect(pm.response.json().status).to.eql(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    }
+  ]
+}

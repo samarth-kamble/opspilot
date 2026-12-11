@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 @EnableConfigurationProperties(InvitationProperties.class)
 public class InvitationConfig {
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "identity.email", name = "enabled", havingValue = "false", matchIfMissing = true)
     @ConditionalOnMissingBean(InvitationDelivery.class)
     InvitationDelivery unavailableInvitationDelivery() {
         return (id, email, organization, token, expires) -> {

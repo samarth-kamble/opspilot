@@ -1,0 +1,11 @@
+OpsPilot
+
+Join your team
+
+{{inviter}} invited you to {{organization}} as {{role}}. Sign in with this email address and verify ownership before accepting.
+
+Review invitation: {{link}}
+
+Expires at {{expires}} (UTC). This link is single-use.
+
+If you were not expecting this invitation, ignore it or reject it after signing in. Never share passwords or security links.

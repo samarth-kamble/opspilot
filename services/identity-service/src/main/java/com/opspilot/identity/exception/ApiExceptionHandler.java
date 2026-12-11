@@ -21,6 +21,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(failure.status(), failure.getMessage());
     }
 
+    @ExceptionHandler(RecoveryTokenException.class)
+    ProblemDetail invalidRecoveryToken() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid or expired token.");
+    }
+    @ExceptionHandler(RecoveryRateLimitException.class)
+    ResponseEntity<ProblemDetail> recoveryLimited(RecoveryRateLimitException failure) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(failure.retryAfter()))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Try again later."));
+    }
+
     @ExceptionHandler(InvitationException.class)
     ResponseEntity<ProblemDetail> invitationFailure(InvitationException failure) {
         var response = ResponseEntity.status(failure.status()).cacheControl(CacheControl.noStore());
