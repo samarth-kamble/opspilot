@@ -39,7 +39,8 @@ public class SecurityConfig {
                                                 "/api/v1/auth/login",
                                                 "/api/v1/auth/refresh", "/api/v1/auth/logout",
                                                 "/api/v1/auth/logout-all", "/api/v1/auth/sessions/**",
-                                                "/api/v1/organizations", "/api/v1/organizations/**"))
+                                                "/api/v1/organizations", "/api/v1/organizations/**",
+                                                "/api/v1/invitations/accept", "/api/v1/invitations/reject"))
                                 .cors(cors -> {
                                 })
                                 .addFilterBefore(new CookieRequestProtectionFilter(properties, json), CorsFilter.class)
@@ -70,6 +71,11 @@ public class SecurityConfig {
                                                                 "/api/v1/organizations/*/members/*").authenticated()
                                                 .requestMatchers(HttpMethod.DELETE, "/api/v1/organizations/*",
                                                                 "/api/v1/organizations/*/members/*").authenticated()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/organizations/*/invitations",
+                                                                "/api/v1/organizations/*/invitations/*/resend",
+                                                                "/api/v1/invitations/accept", "/api/v1/invitations/reject").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/organizations/*/invitations").authenticated()
+                                                .requestMatchers(HttpMethod.DELETE, "/api/v1/organizations/*/invitations/*").authenticated()
                                                 .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
                                                 .requestMatchers(HttpMethod.GET, "/actuator/health",
                                                                 "/actuator/health/liveness",
@@ -102,7 +108,8 @@ public class SecurityConfig {
                                                 }))
                                 .exceptionHandling(errors -> errors
                                                 .authenticationEntryPoint((request, response, failure) -> {
-                                                        if (request.getServletPath().startsWith("/api/v1/organizations")
+                                                        if (request.getServletPath().startsWith("/api/v1/invitations/")
+                                                                        || request.getServletPath().startsWith("/api/v1/organizations")
                                                                         || request.getServletPath().equals("/api/v1/auth/logout-all")
                                                                         || request.getServletPath().startsWith(
                                                                                         "/api/v1/auth/sessions")) {
@@ -141,6 +148,7 @@ public class SecurityConfig {
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
                 source.registerCorsConfiguration("/api/v1/auth/**", cors);
                 source.registerCorsConfiguration("/api/v1/organizations/**", cors);
+                source.registerCorsConfiguration("/api/v1/invitations/**", cors);
                 return source;
         }
 

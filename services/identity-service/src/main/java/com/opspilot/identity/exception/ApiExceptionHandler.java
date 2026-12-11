@@ -21,6 +21,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(failure.status(), failure.getMessage());
     }
 
+    @ExceptionHandler(InvitationException.class)
+    ResponseEntity<ProblemDetail> invitationFailure(InvitationException failure) {
+        var response = ResponseEntity.status(failure.status()).cacheControl(CacheControl.noStore());
+        if (failure.status() == HttpStatus.SERVICE_UNAVAILABLE) response.header(HttpHeaders.RETRY_AFTER, "5");
+        return response.body(ProblemDetail.forStatusAndDetail(failure.status(), failure.getMessage()));
+    }
+
+    @ExceptionHandler(InvitationRateLimitException.class)
+    ResponseEntity<ProblemDetail> invitationRateLimited(InvitationRateLimitException failure) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(failure.retryAfter()))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "Too many invitation attempts."));
+    }
+
     @ExceptionHandler(InvalidRefreshTokenException.class)
     ResponseEntity<ProblemDetail> invalidRefresh() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore())

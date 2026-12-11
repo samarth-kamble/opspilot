@@ -38,6 +38,11 @@ management:
         enabled: true
 
 identity:
+  invitations:
+    ttl: ${IDENTITY_INVITATION_TTL:48h}
+    user-limit: ${IDENTITY_INVITATION_USER_LIMIT:20}
+    organization-limit: ${IDENTITY_INVITATION_ORGANIZATION_LIMIT:100}
+    rate-window: ${IDENTITY_INVITATION_RATE_WINDOW:1h}
   sessions:
     allowed-origins: ${IDENTITY_AUTH_ALLOWED_ORIGINS:http://localhost:3000}
     refresh-token-limit: ${IDENTITY_REFRESH_TOKEN_LIMIT:20}

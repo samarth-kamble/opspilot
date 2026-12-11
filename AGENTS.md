@@ -14,7 +14,7 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0007 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0008 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
@@ -23,7 +23,10 @@ JWKS and Redis-backed login limits; focused verification passed 31 tests on
 2026-12-10. OP-05.4 completes refresh rotation/reuse detection, logout and owner-scoped
 session management; focused verification passed 47 tests. OP-05.5 implements
 organization CRUD/soft deactivation, membership RBAC, atomic ownership transfer
-and session-bound tenant switching with current database authorization. OAuth, email delivery,
+and session-bound tenant switching with current database authorization. OP-05.5A
+adds verified-email-gated invitation onboarding; focused verification passed 92
+tests on 2026-12-10. Real invitation delivery remains disabled pending an email
+adapter, and verification delivery is planned for OP-05.5B. OAuth, email delivery,
 Kafka integration, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
@@ -240,10 +243,10 @@ Temurin execution result.
 ## Identity package architecture
 
 Under `com.opspilot.identity`, organize production code by feature: `user`,
-`account`, `session`, `verification`, `organization` and `membership`, each
+`account`, `session`, `verification`, `organization`, `membership` and `invitation`, each
 with `entity` and `repository` subpackages as implemented. Provider enums live
 in `account.enums`, roles in `membership.enums` and verification types in
-`verification.enums`. ProviderConverter belongs to `account.converter` because
+`verification.enums`; invitation roles/statuses live in `invitation.enums`. ProviderConverter belongs to `account.converter` because
 it is feature-specific. Only genuinely shared converters belong to
 `common.converter`; the shared PersistentEntity lives in `common.entity`.
 
@@ -405,8 +408,8 @@ request/response examples, permission matrix, manual commands and concurrency
 policy. Feature-scoped organization/membership controllers, DTOs and services
 implement creation/list/read/update/soft deactivation, membership listing/role
 updates/removal, ownership transfer and active-organization switching. Creation
-inserts the organization and its OWNER in one transaction. There is no public
-member-add endpoint; invitations remain unimplemented.
+inserts the organization and its OWNER in one transaction. There is no unrestricted
+member-add endpoint; OP-05.5A adds the invitation workflow described below.
 
 Organization mutations lock the organization row before checking memberships.
 OWNER administers the organization; ADMIN updates it and manages ENGINEER/VIEWER
@@ -446,6 +449,59 @@ concurrent slug creation, transfers and last-owner demotions, stale/forged tenan
 claims, role refresh, historical-session cleanup and refresh racing with membership
 removal. Git whitespace/scope review passed. Hosted CI was not executed; persistent
 development databases and volumes were not modified.
+
+## Organization invitations (OP-05.5A)
+
+See `docs/adr/0008-organization-invitations.md` for lifecycle, contracts, authorization,
+configuration, delivery limitations and validation. Keep invitation code within
+`invitation.controller`, `service`, `entity`, `repository`, `dto` and `enums`;
+configuration and centralized ProblemDetail exceptions remain in shared packages.
+V6 adds only the invitations table and its constraints/indexes/update trigger.
+Never edit applied V1–V5 migrations. Store normalized email and only SHA-256 token
+hashes, never plaintext invitation tokens. Responses contain safe metadata only;
+token request DTOs are write-only and redact diagnostic output.
+
+OWNER invites/manages ADMIN, ENGINEER and VIEWER; ADMIN only ENGINEER/VIEWER.
+ADMIN listings omit ADMIN invitations. Creation rejects existing memberships and
+pending duplicates. Resend/accept revalidate the original inviter's current active
+membership/role; resend also checks its acting administrator. No invitation grants
+OWNER. All mutations use the organization lock shared with membership management;
+accept/reject acquire the recipient user lock first. Duplicate pending rows are
+prevented by a partial unique index. Before replacement, mark expired pending rows
+EXPIRED. Resend replaces the hash atomically; membership insertion and acceptance
+are atomic. Deliberate expired-token failures commit only the EXPIRED transition.
+
+Accept **and reject** require an active authenticated user with verified email
+ownership matching the normalized invitation email, checked in the database.
+Registration alone is not ownership proof. Verified fixtures exist only in tests;
+never introduce a public bypass. Acceptance does not switch organization context.
+Invitation listing uses bounded pagination (default 20, max 100) and safe DTOs.
+All endpoints require Bearer authentication and return no-store responses; existing
+cookie CSRF/Origin and session revocation/context checks remain intact.
+
+InvitationDelivery is a trusted narrow interface. Its default adapter returns 503
+and rolls back create/resend: no SMTP, token logging, public token-return API or
+silent discard. Tests capture tokens in memory. Future email integration must
+address commit-aware reliable delivery and secure secret handling; synchronous
+test delivery does not establish database/email atomicity. OP-05.5B remains needed
+before public development acceptance can be demonstrated end to end.
+
+Config: IDENTITY_INVITATION_TTL defaults 48h; IDENTITY_INVITATION_USER_LIMIT 20;
+IDENTITY_INVITATION_ORGANIZATION_LIMIT 100; IDENTITY_INVITATION_RATE_WINDOW 1h.
+Authorized creation/resend share independent user/organization Redis TTL counters
+using the existing atomic Lua script. Limits return 429/Retry-After; Redis failure
+fails closed with 503. Do not trust forwarded client IPs or bypass abuse protection.
+
+Verified 2026-12-10: `./mvnw -B -ntp -pl services/identity-service -am clean verify`
+passed 92 tests with zero failures/errors/skips: all 67 regressions, 24 invitation
+PostgreSQL/Redis integration tests and one default-delivery test. V6 migration,
+Hibernate schema validation and executable JAR packaging passed. Tests cover role
+restrictions, tenant boundaries, verified ownership, expiry/replacement, resend,
+inviter changes, rejection/revocation, concurrent creation/acceptance/resend,
+transaction/delivery rollback, hash-only storage, database constraints, bounded
+listing and Redis limits/expiration/failure. Git whitespace/scope checks passed.
+No dependencies, selected versions, unrelated services, persistent databases or
+volumes changed. Hosted CI and real email delivery were not executed.
 
 ## Frontend validation status
 
