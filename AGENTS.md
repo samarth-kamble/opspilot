@@ -14,7 +14,7 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0009 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0010 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
@@ -28,10 +28,13 @@ adds verified-email-gated invitation onboarding; focused verification passed 92
 tests on 2026-12-10. OP-05.5B implements email verification, password recovery and
 opt-in SMTP delivery, with 112 focused tests passing on 2026-12-11. SMTP is disabled
 by default; controlled mail adapters were tested, not real external delivery.
-OAuth, Kafka integration, gateway routes and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
+OP-05.6 adds opt-in Google/GitHub OAuth and explicit linking with 135 passing tests.
+Real provider consent has not been verified. Kafka integration, gateway routes and
+agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
-execution has not yet been verified. Local Compose infrastructure exists; the
+execution has been attempted; the latest supplied run failed on Central HTTP 429.
+The retry-policy update still needs a hosted rerun. Local Compose infrastructure exists; the
 environment example includes dedicated identity database settings. The README and
 Makefile remain empty.
 Update this status when authorized implementation actually changes it.
@@ -216,8 +219,15 @@ and [checkout](https://github.com/actions/checkout) for supported inputs/runtime
 requirements. GitHub-hosted runners supply the current action runtime.
 
 Maven dependencies are cached via setup-java with all POMs and wrapper properties
-in the cache key inputs. The root wrapper remains pinned to Maven 3.10.0. Token
-permissions are limited to `contents: read`, checkout credentials are not
+in the cache key inputs. The root wrapper remains pinned to Maven 3.10.0.
+CI limits Maven downloads to two concurrent transfers and configures Resolver HTTP
+retries (five retries, initial 5s interval, 30s interval cap) for transient transport
+failures such as Central HTTP 429. These are transfer retries, not whole-build/test
+retries; sustained throttling still fails the job. Existing dependency caching and
+all selected versions remain unchanged. Local validation of this policy passed
+YAML checks, offline reactor validate, recovery after four mock HTTP 429 responses
+and immediate failure on mock HTTP 404. This does not establish hosted CI success.
+Token permissions are limited to `contents: read`, checkout credentials are not
 persisted, and no repository secrets are needed. New runs cancel older runs for
 the same event and PR/ref; distinct PRs remain independent. Timeout is 20 minutes.
 There is no service matrix, parallel build, Compose startup, Ollama installation,
@@ -235,7 +245,7 @@ No branch-protection settings are changed by this configuration task.
 
 YAML/structure and local Maven validation do not establish successful Java
 provisioning or execution on GitHub. Report hosted results only after an actual
-workflow run; the initial hosted run remains pending. On 2026-12-08, local
+workflow run; a successful hosted run remains unverified after the supplied Central 429 failure. On 2026-12-08, local
 `./mvnw -B -ntp clean verify` passed all seven services and eight tests on Homebrew
 Java 27 / macOS ARM64. Workflow YAML parsing, configuration assertions and
 frontend/backend/mixed path-filter cases also passed. This is not a Linux or
@@ -579,6 +589,65 @@ and UI/API 18025 via OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.
 Set collection mailpitUrl to http://localhost:18025 here; its exported default
 remains http://localhost:8025. All four mail types were rechecked on OpsPilot's own
 instance after resolving this collision; no unrelated containers were stopped.
+
+## Google/GitHub OAuth (OP-05.6)
+
+See `docs/adr/0010-google-github-oauth.md` for eight endpoint contracts, provider
+setup, exact callback URLs, browser/Postman instructions and validation. OAuth
+protocol classes live in `auth.oauth`, its controller in `auth.controller` and
+configuration in `config`. The Boot-managed OAuth2 Client starter is the only new
+dependency. Both providers are independently disabled by default; startup requires
+no credentials or discovery calls for disabled providers. No V7 is needed and the
+SQL prohibition on storing provider access/refresh/ID tokens remains intact.
+
+Use authorization code + S256 PKCE for both providers, Google signed OIDC/nonce/
+issuer/audience/expiry validation, and GitHub authenticated verified-primary email.
+Google verification assurance is limited to Gmail or matching signed hosted domain;
+other third-party Google emails require OpsPilot verification. Account identity
+is immutable Google sub/GitHub numeric id. Never merge or link by matching email.
+Provider tokens are discarded after resolution. New users/accounts/sessions are
+atomic; existing users must remain active. Shared LoginService.issueSession is
+server-side only and requires completed password/provider authentication.
+
+Redis state (300s), exchange codes (60s) and reauth proofs (300s) are single-use and
+browser-bound. State also binds provider/mode; linking binds authenticated user and
+logical family. Production binding cookie is Secure/HttpOnly/__Host-/Lax; refresh
+cookie policy remains Strict. Callback redirects contain only an opaque exchange
+code in the fixed frontend fragment, never access/refresh/provider tokens. POST
+OAuth operations require exact allowed Origin, JSON and X-OpsPilot-CSRF:1; all
+responses are no-store. Requests use socket-peer IP and bounded Redis limits;
+Redis failure fails closed. Provider HTTP calls have bounded timeouts and no
+redirect following, and execute outside database locks.
+
+Explicit linking requires password reauthentication or a fresh flow through an
+already-linked provider, then successful authentication of the new identity.
+Refreshing JWTs alone is not reauthentication. Another user's provider account
+cannot be linked. Account listing is subject-scoped safe metadata; unlink requires
+fresh proof and another usable enabled method, and revokes all subject sessions.
+Credential removal is not supported by the provider-unlink endpoint. Mutations
+coordinate on the existing user lock. Google hosted domains never grant tenant
+roles; OAuth sessions begin without an active organization.
+
+Config includes IDENTITY_GOOGLE_ENABLED/CLIENT_ID/CLIENT_SECRET/CALLBACK_URL,
+IDENTITY_GITHUB_ENABLED/CLIENT_ID/CLIENT_SECRET/CALLBACK_URL and
+IDENTITY_OAUTH_FRONTEND_URL/STATE_SECONDS/EXCHANGE_SECONDS/REAUTH_SECONDS/
+BROWSER_LIMIT/IP_LIMIT. Enabled production providers require HTTPS endpoints and
+fixed provider-specific callback paths. Only explicit loopback local-dev permits
+HTTP. Keep secrets outside source control; reverse proxies must not log callback
+query credentials. Frontend must be same-site with API, remove fragment codes from
+history and never expose them to analytics. No OAuth frontend UI is implemented.
+
+Verified 2026-12-11: focused Maven clean verify passed 135 tests, zero failures/
+errors/skips: all 112 regressions, 20 mocked-provider integration tests and three
+OAuth configuration tests. Coverage includes real mock token/JWK/user/email HTTP,
+PKCE verification, OIDC nonce/signature/issuer/audience/expiry, email assurance,
+no email merging, inactive users, atomic rollback, browser/provider binding,
+TTL/replay/concurrent callbacks, linking/reauth/unlink, last-method protection,
+provider cancellation/outage, CSRF and Redis limits/failure. The first full run
+exposed an outage error-classification mismatch; the corrected final run passed.
+The existing single Postman collection covers 39 route contracts, with guarded
+manual browser OAuth requests. Hosted CI and real provider consent were not run;
+no frontend, gateway, Compose, persistent databases or applied migrations changed.
 
 ## Frontend validation status
 

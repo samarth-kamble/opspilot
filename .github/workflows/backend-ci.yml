@@ -31,6 +31,13 @@ jobs:
     name: Verify backend
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # Reduce cold-cache pressure on Central; retry transfers, not failed tests.
+      MAVEN_OPTS: >-
+        -Daether.connector.basic.downstreamThreads=2
+        -Daether.transport.http.retryHandler.count=5
+        -Daether.transport.http.retryHandler.interval=5000
+        -Daether.transport.http.retryHandler.intervalMax=30000
     steps:
       - name: Check out repository
         uses: actions/checkout@v6

@@ -21,6 +21,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(failure.status(), failure.getMessage());
     }
 
+    @ExceptionHandler(com.opspilot.identity.auth.oauth.OAuthFailure.class)
+    ResponseEntity<ProblemDetail> oauthFailure(com.opspilot.identity.auth.oauth.OAuthFailure failure) {
+        var response=ResponseEntity.status(failure.status()).cacheControl(CacheControl.noStore());
+        if(failure.status()==HttpStatus.SERVICE_UNAVAILABLE)response.header(HttpHeaders.RETRY_AFTER,"5");
+        return response.body(ProblemDetail.forStatusAndDetail(failure.status(),failure.getMessage()));
+    }
+
     @ExceptionHandler(RecoveryTokenException.class)
     ProblemDetail invalidRecoveryToken() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid or expired token.");

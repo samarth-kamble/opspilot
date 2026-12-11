@@ -23,6 +23,8 @@ public class CookieRequestProtectionFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         boolean cookieOperation = request.getMethod().equals("POST") &&
                 (request.getServletPath().equals("/api/v1/auth/refresh") || request.getServletPath().equals("/api/v1/auth/logout"));
+        cookieOperation = cookieOperation || ((request.getMethod().equals("POST") || request.getMethod().equals("DELETE"))
+                && request.getServletPath().startsWith("/api/v1/auth/oauth/"));
         if (cookieOperation) {
             boolean validJson;
             try {

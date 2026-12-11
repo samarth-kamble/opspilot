@@ -38,7 +38,7 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/v1/auth/register",
                                                 "/api/v1/auth/login",
                                                 "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
-                                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password",
+                                                "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/auth/oauth/**",
                                                 "/api/v1/auth/refresh", "/api/v1/auth/logout",
                                                 "/api/v1/auth/logout-all", "/api/v1/auth/sessions/**",
                                                 "/api/v1/organizations", "/api/v1/organizations/**",
@@ -85,6 +85,11 @@ public class SecurityConfig {
                                                                 "/actuator/health/liveness",
                                                                 "/actuator/health/readiness")
                                                 .permitAll()
+                                                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/oauth/*/authorize", "/api/v1/auth/oauth/*/callback").permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/exchange").permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/reauthenticate", "/api/v1/auth/oauth/*/reauthenticate", "/api/v1/auth/oauth/*/link").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/auth/oauth/accounts").authenticated()
+                                                .requestMatchers(HttpMethod.DELETE, "/api/v1/auth/oauth/accounts/*").authenticated()
                                                 .anyRequest().denyAll())
                                 .oauth2ResourceServer(resource -> resource
                                                 .bearerTokenResolver(request -> {
@@ -94,7 +99,8 @@ public class SecurityConfig {
                                                                         (request.getServletPath()
                                                                                         .equals("/api/v1/auth/refresh")
                                                                                         || request.getServletPath()
-                                                                                                        .equals("/api/v1/auth/logout")))
+                                                                                                        .equals("/api/v1/auth/logout")
+                                                                                        || request.getServletPath().equals("/api/v1/auth/oauth/exchange")))
                                                                 return null;
                                                         return bearerTokens.resolve(request);
                                                 })
@@ -112,7 +118,8 @@ public class SecurityConfig {
                                                 }))
                                 .exceptionHandling(errors -> errors
                                                 .authenticationEntryPoint((request, response, failure) -> {
-                                                        if (request.getServletPath().startsWith("/api/v1/invitations/")
+                                                        if (request.getServletPath().startsWith("/api/v1/auth/oauth/")
+                                                                        || request.getServletPath().startsWith("/api/v1/invitations/")
                                                                         || request.getServletPath().startsWith("/api/v1/organizations")
                                                                         || request.getServletPath().equals("/api/v1/auth/logout-all")
                                                                         || request.getServletPath().startsWith(

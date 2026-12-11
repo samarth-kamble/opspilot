@@ -2,7 +2,7 @@
   "info": {
     "name": "OpsPilot — Identity Service (OP-05.1–OP-05.5B)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Workspace port note: another project currently owns localhost:1025/8025. OpsPilot Mailpit runs on localhost:11025 (SMTP) / localhost:18025 (UI/API). Set this collection's mailpitUrl to http://localhost:18025 for this workspace. Its exported default remains the requested http://localhost:8025. Configure Compose host ports with OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.\n\nLocal development only. Start Identity on :8081 with local-dev, PostgreSQL, Redis, JWT keys and SMTP-enabled Mailpit (:1025, UI/API :8025). No real credentials or tokens are included. All secrets and disposable email/password values begin empty and are populated locally at runtime. Clear runtime secrets before exporting/sharing.\n\nOrdered happy path: run folders top-to-bottom with runDestructive=false and runTokenReuse=false. This creates and verifies two disposable accounts, logs them in, inspects recovery messages, rotates the primary session, creates separate organizations, switches the primary tenant, and invites/accepts the secondary user. Membership and security assertions follow. Clear testEmail, secondaryEmail, resource IDs, tokens and organizationSlug before starting another disposable run. Individual requests can be sent after supplying their documented prerequisites.\n\nMailpit helper requests are OPTIONAL: they poll the LOCAL API for the newest message matching the exact recipient and subject, retrieve its body and capture fragment tokens. If unavailable, skip helpers and manually copy only the 43-character token after #token= from the relevant latest Mailpit email into verificationToken, secondaryVerificationToken, resetToken or invitationToken. Frontend pages are not implemented; POST the token to the API. Never use these unauthenticated Mailpit requests against production.\n\nCookie handling: enable the Postman cookie jar. Under local-dev the HttpOnly SameSite=Strict refresh cookie is intentionally non-Secure on HTTP, Path=/api/v1/auth; primary Login and Refresh store it automatically. Secondary Login disables cookies so it cannot overwrite the primary device. Refresh/logout use Origin, X-OpsPilot-CSRF: 1, Content-Type: application/json and no Bearer auth. Use localhost consistently, not a mixture of localhost/127.0.0.1. Do not coordinate simultaneous refreshes: strict token replay revokes the family.\n\nDestructive and reuse folders are guarded and skipped by default, even during a whole-collection run. Enable their flags ONLY after review, then run selected requests individually with suitable fixtures; they are not a second automatic happy path. Reset, role changes, removal, transfer, logout and deactivation intentionally change state. Transfer/tenant changes require replacing the access JWT via Refresh. Rejection/revocation need a still-PENDING invitation and a verified matching recipient. Reuse tests create an isolated login family with cookies disabled and do not replace the normal cookie jar/accessToken. Session revocation is enforced by Identity, not yet gateway/downstream services.\n\nCoverage: all 28 controller method/path endpoints plus 3 exposed Actuator health/probe GET endpoints. Optional Mailpit routes and OPTIONS preflights are helpers, not Identity endpoints. Expected statuses are assertions for the specified fixture state. Rate limits use original configured defaults and must not be bypassed or reset on shared Redis."
+    "description": "Workspace port note: another project currently owns localhost:1025/8025. OpsPilot Mailpit runs on localhost:11025 (SMTP) / localhost:18025 (UI/API). Set this collection's mailpitUrl to http://localhost:18025 for this workspace. Its exported default remains the requested http://localhost:8025. Configure Compose host ports with OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.\n\nLocal development only. Start Identity on :8081 with local-dev, PostgreSQL, Redis, JWT keys and SMTP-enabled Mailpit (:1025, UI/API :8025). No real credentials or tokens are included. All secrets and disposable email/password values begin empty and are populated locally at runtime. Clear runtime secrets before exporting/sharing.\n\nOrdered happy path: run folders top-to-bottom with runDestructive=false and runTokenReuse=false. This creates and verifies two disposable accounts, logs them in, inspects recovery messages, rotates the primary session, creates separate organizations, switches the primary tenant, and invites/accepts the secondary user. Membership and security assertions follow. Clear testEmail, secondaryEmail, resource IDs, tokens and organizationSlug before starting another disposable run. Individual requests can be sent after supplying their documented prerequisites.\n\nMailpit helper requests are OPTIONAL: they poll the LOCAL API for the newest message matching the exact recipient and subject, retrieve its body and capture fragment tokens. If unavailable, skip helpers and manually copy only the 43-character token after #token= from the relevant latest Mailpit email into verificationToken, secondaryVerificationToken, resetToken or invitationToken. Frontend pages are not implemented; POST the token to the API. Never use these unauthenticated Mailpit requests against production.\n\nCookie handling: enable the Postman cookie jar. Under local-dev the HttpOnly SameSite=Strict refresh cookie is intentionally non-Secure on HTTP, Path=/api/v1/auth; primary Login and Refresh store it automatically. Secondary Login disables cookies so it cannot overwrite the primary device. Refresh/logout use Origin, X-OpsPilot-CSRF: 1, Content-Type: application/json and no Bearer auth. Use localhost consistently, not a mixture of localhost/127.0.0.1. Do not coordinate simultaneous refreshes: strict token replay revokes the family.\n\nDestructive and reuse folders are guarded and skipped by default, even during a whole-collection run. Enable their flags ONLY after review, then run selected requests individually with suitable fixtures; they are not a second automatic happy path. Reset, role changes, removal, transfer, logout and deactivation intentionally change state. Transfer/tenant changes require replacing the access JWT via Refresh. Rejection/revocation need a still-PENDING invitation and a verified matching recipient. Reuse tests create an isolated login family with cookies disabled and do not replace the normal cookie jar/accessToken. Session revocation is enforced by Identity, not yet gateway/downstream services.\n\nCoverage: all 36 controller method/path endpoints plus 3 exposed Actuator health/probe GET endpoints. Optional Mailpit routes and OPTIONS preflights are helpers, not Identity endpoints. Expected statuses are assertions for the specified fixture state. Rate limits use original configured defaults and must not be bypassed or reset on shared Redis.\n\nOP-05.6 adds 8 OAuth/account endpoint contracts, for 39 total Identity routes. The guarded OAuth folder documents both providers and browser-cookie transfer constraints. Never put client secrets in this collection. Actual provider consent/login has not been performed by automated tests."
   },
   "auth": {
     "type": "bearer",
@@ -179,6 +179,46 @@
       "key": "forgotEmailLimit",
       "value": "5",
       "type": "string"
+    },
+    {
+      "key": "runOAuth",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "oauthProvider",
+      "value": "google",
+      "type": "string"
+    },
+    {
+      "key": "oauthAuthorizationUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oauthState",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oauthProviderCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oauthExchangeCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reauthenticationToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "connectedAccountId",
+      "value": "",
+      "type": "string"
     }
   ],
   "event": [
@@ -187,6 +227,7 @@
       "script": {
         "type": "text/javascript",
         "exec": [
+          "if (pm.info.requestName.includes('[OAUTH]') && pm.collectionVariables.get('runOAuth') !== 'true') pm.execution.skipRequest();",
           "const cv = pm.collectionVariables;",
           "if (pm.info.requestName.startsWith('[D]') && cv.get('runDestructive') !== 'true') pm.execution.skipRequest();",
           "if (pm.info.requestName.startsWith('[REUSE]') && cv.get('runTokenReuse') !== 'true') pm.execution.skipRequest();",
@@ -2543,6 +2584,303 @@
           "protocolProfileBehavior": {
             "disableCookies": true
           }
+        }
+      ]
+    },
+    {
+      "name": "Google and GitHub OAuth — browser/manual opt-in",
+      "description": "Enable a provider in the backend and set runOAuth=true only for individual manual requests. This folder is NOT an automatic Postman-only login sequence. Google/GitHub authentication requires browser interaction. Initiate and complete provider callbacks in the SAME browser. The callback redirects only to the fixed frontend URL with #code=<single-use exchange code>; never JWTs or refresh tokens.\n\nGoogle callback: http://localhost:8081/api/v1/auth/oauth/google/callback. GitHub callback: http://localhost:8081/api/v1/auth/oauth/github/callback. Set oauthProvider to google or github; backend credentials stay in server environment, not this collection.\n\nBrowser binding: Postman and the browser do not share HttpOnly cookies. Preferred local test: use the existing frontend dev origin localhost:3000 and navigate the browser to the backend authorize URL, complete consent, then POST exchange from that same browser with credentials:include, JSON and X-OpsPilot-CSRF:1 (Origin is automatic). No OAuth frontend screen is implemented. A served 404 page at the trusted frontend origin can still run a DevTools fetch. If using Postman for exchange, manually transfer the local browser's opspilot_oauth_browser cookie into Postman's localhost cookie jar using DevTools/Application. Do this only for local testing; never export/share cookies. Starting in Postman then opening its URL in another browser without transferring the binding cookie intentionally fails.\n\nFor ordinary browser flow do NOT replay Callback after the provider already invoked it. Copy only the 43-character exchange code from the final frontend fragment into oauthExchangeCode, then redeem once with the same binding cookie. Callback request below represents the endpoint only when controlling the original callback delivery yourself. State, PKCE and nonce cannot be invented for manual tests.\n\nLinking: log in to the existing OpsPilot account first. Obtain a new proof via password reauthentication OR fresh authentication with an already-linked OAuth provider. Use reauthenticationToken once at Link, navigate its authorizationUrl in the same bound browser, and redeem the resulting exchange code. Email matches never auto-link. Provider reauthentication exchange returns a proof, linking exchange returns account metadata, login exchange returns JWT and HttpOnly cookie. GET Accounts captures connectedAccountId. Unlink requires fresh proof plus runDestructive=true and revokes all sessions. The last usable authentication method cannot be removed. Disabled providers return 404 and need no credentials at startup.",
+      "item": [
+        {
+          "name": "[OAUTH] Browser authorization start",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/{{oauthProvider}}/authorize",
+            "header": [],
+            "description": "Choose google or github. Fixed backend callback; minimal scopes. Do not follow redirects in Postman. Browser must possess the binding cookie before navigating this URL. Expected HTTP 302.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 302',()=>pm.response.to.have.status(302));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===302){const target=pm.response.headers.get('Location');pm.collectionVariables.set('oauthAuthorizationUrl',target);const state=target.match(/[?&]state=([^&]+)/);if(state)pm.collectionVariables.set('oauthState',decodeURIComponent(state[1]));pm.test('PKCE S256',()=>pm.expect(target).to.include('code_challenge_method=S256'));}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "[OAUTH] Provider callback contract — do not replay",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/{{oauthProvider}}/callback?state={{oauthState}}&code={{oauthProviderCode}}",
+            "header": [],
+            "description": "Normally invoked automatically by provider in browser. Only send manually for an original unconsumed state/code with matching browser cookie. Cancellation instead sends error=access_denied and redirects with fixed oauth_error=cancelled. Duplicate/missing/wrong-browser/expired state returns 400. Expected HTTP 303.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 303',()=>pm.response.to.have.status(303));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===303){const target=pm.response.headers.get('Location');pm.test('No JWT in redirects',()=>{pm.expect(target).not.to.include('accessToken');pm.expect(target).not.to.include('refreshToken');});const match=target.match(/#code=([A-Za-z0-9_-]{43})/);if(match)pm.collectionVariables.set('oauthExchangeCode',match[1]);}"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "[OAUTH] Redeem browser-bound exchange code",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/exchange",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1"
+              }
+            ],
+            "description": "Same binding cookie required. Login returns normal LoginResponse and refresh cookie; reauthentication returns proof/expiresIn; link returns status/accountId/provider. No tenant selection is automatic. Replay fails 400. Expected HTTP 200.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{oauthExchangeCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===200){const b=pm.response.json();if(b.accessToken){pm.collectionVariables.set('accessToken',b.accessToken);pm.collectionVariables.set('userId',b.user.id);pm.collectionVariables.set('familyId',JSON.parse(require('buffer').Buffer.from(b.accessToken.split('.')[1],'base64').toString()).sid);}if(b.reauthenticationToken)pm.collectionVariables.set('reauthenticationToken',b.reauthenticationToken);if(b.accountId)pm.collectionVariables.set('connectedAccountId',b.accountId);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[OAUTH] Password reauthentication",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/reauthenticate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1"
+              }
+            ],
+            "description": "Requires active OpsPilot Bearer and current credential password. Use this OR the already-linked provider reauthentication path; OAuth-only users cannot use a password they do not have. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===200){pm.collectionVariables.set('reauthenticationToken',pm.response.json().reauthenticationToken);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[OAUTH] Already-linked provider reauthentication",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/{{oauthProvider}}/reauthenticate",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1"
+              }
+            ],
+            "description": "Requires active OpsPilot Bearer. Complete this fresh provider round trip as an identity already linked to the subject, then exchange to obtain a reauthenticationToken. No new session is created. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===200){const target=pm.response.json().authorizationUrl;pm.collectionVariables.set('oauthAuthorizationUrl',target);const state=target.match(/[?&]state=([^&]+)/);if(state)pm.collectionVariables.set('oauthState',decodeURIComponent(state[1]));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[OAUTH] Start explicit account linking",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/{{oauthProvider}}/link",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1"
+              }
+            ],
+            "description": "Requires fresh one-use browser/user/family-bound proof and active Bearer. Complete provider authentication and exchange. Does not merge emails or transfer another user's provider identity. Expected HTTP 200.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reauthenticationToken\": \"{{reauthenticationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===200){const target=pm.response.json().authorizationUrl;pm.collectionVariables.set('oauthAuthorizationUrl',target);const state=target.match(/[?&]state=([^&]+)/);if(state)pm.collectionVariables.set('oauthState',decodeURIComponent(state[1]));}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[OAUTH] List owned authentication accounts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/accounts",
+            "header": [],
+            "description": "Safe metadata for the authenticated subject. Includes credential method but exposes no hashes, provider tokens or provider subject IDs. Usable accounts reflect enabled providers. Expected HTTP 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));",
+                  "if(pm.response.code===200){const list=pm.response.json();list.forEach(a=>{pm.test('No provider credentials',()=>pm.expect(a).to.have.all.keys('id','provider','usable','createdAt'));});const account=list.find(a=>a.provider===pm.collectionVariables.get('oauthProvider'));if(account)pm.collectionVariables.set('connectedAccountId',account.id);}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[D] [OAUTH] Unlink owned provider account",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/auth/oauth/accounts/{{connectedAccountId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              },
+              {
+                "key": "X-OpsPilot-CSRF",
+                "value": "1"
+              }
+            ],
+            "description": "Fresh proof required; credential removal is not supported. Another enabled usable method must remain. Successful unlink revokes every family; login again afterwards. Requires BOTH runOAuth and runDestructive. Expected HTTP 204.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reauthenticationToken\": \"{{reauthenticationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 204',()=>pm.response.to.have.status(204));",
+                  "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

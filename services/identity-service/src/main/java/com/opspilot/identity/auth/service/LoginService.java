@@ -69,6 +69,13 @@ public class LoginService {
                 || !user.isActive() || !userId.equals(account.getUserId())) {
             throw new InvalidCredentialsException();
         }
+        return issueSession(userId, ip, userAgent);
+    }
+
+    // Server-side only: called after password or provider authentication succeeds.
+    @Transactional
+    public LoginResult issueSession(UUID userId, InetAddress ip, String userAgent) {
+        com.opspilot.identity.user.entity.User user;
         // Coordinate session creation with refresh and logout-all.
         user = users.lockById(userId).orElseThrow(InvalidCredentialsException::new);
         if (!user.isActive()) throw new InvalidCredentialsException();
