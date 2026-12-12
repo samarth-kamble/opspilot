@@ -32,7 +32,8 @@ OP-05.6 adds opt-in Google/GitHub OAuth and explicit linking with 135 passing te
 Real provider consent has not been verified. OP-05.7 integrates Identity routing,
 reactive JWT security, live session validation and distributed Gateway rate limits.
 Kafka integration and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
-in `apps/web`; product screens remain planned.
+in `apps/web`. OP-05.8.1 establishes its design system and frontend architecture
+in `apps/web/DESIGN.md`; product screens and API integration remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has been attempted; the latest supplied run failed on Central HTTP 429.
 The retry-policy update still needs a hosted rerun. Local Compose infrastructure exists; the
@@ -760,3 +761,59 @@ script syntax checks. Its 80 requests cover every one of the 39 public
 controller/health contracts; the private validation contract is excluded. The
 Postman runner itself was not executed. `git diff --check` and final scope review
 passed. GitHub-hosted execution was not performed for OP-05.7.
+
+
+## Frontend foundation and design system (OP-05.8.1)
+
+Read `apps/web/DESIGN.md` before frontend changes. It is the frontend architecture,
+visual, accessibility and permanent anti-AI-slop policy. Preserve the existing root
+`apps/web/app` convention and `@/*` aliases. Route groups `(marketing)`, `(auth)`,
+`(onboarding)`, `(workspace)` and `(account)` are documented targets; add actual
+routes/layouts when features arrive, not empty groups or placeholder pages.
+
+Use official existing shadcn primitives in `components/ui` (Base UI/base-nova).
+Check before installing a missing primitive through `pnpm exec shadcn add` in
+`apps/web`; never recreate available primitives or overwrite customizations
+unnecessarily. Reusable compositions belong in `components/shared`, shared shells
+in `components/layouts`, approved branding in `components/brand`. Feature-only UI,
+API functions, hooks, schemas and types stay in their feature. `stores`, `providers`,
+`lib`, `hooks`, `config` and `types` follow the responsibilities in DESIGN.md; do
+not create unused directories or redundant abstractions. Server Components are the
+default; use narrow client boundaries and thin route files.
+
+Tailwind v4 CSS-first tokens live in `app/globals.css`, with Zinc neutrals, restrained
+green, complete light/dark shadcn tokens and semantic success/warning/info/critical
+pairs. Components use semantic colors only. Keep Geist Sans/Mono through next/font,
+6px buttons, 8px cards, a 4px spacing scale, visible keyboard focus, reduced motion
+and verified AA color pairings. Use the dedicated muted-surface foreground on muted
+backgrounds; approved muted text alone is below AA on those light surfaces.
+AppProviders enables next-themes light/dark/system (default system) and preserves
+tooltips. Only the theme preference persists; never persist authentication tokens.
+No new OpsPilot logo, auth pages, marketing page or API integration was introduced.
+
+`next-themes` is the only new milestone dependency. Preserve existing package
+versions and the shared root lockfile. Axios, TanStack Query, minimal Zustand,
+React Hook Form/Zod, TanStack Table, Sonner, Vitest and Playwright are the approved
+future stack, not installed integrations. All future backend traffic uses Gateway
+:8080; access tokens stay in memory and refresh tokens in HttpOnly cookies. Plan
+cross-tab single-flight refresh and user/tenant-isolated caches before integration.
+Do not add a Next.js authentication backend. Follow the documented selective
+Claude Frontend Design → Impeccable → Unslop workflow only when those skills exist.
+
+
+Validation on 2026-12-12: `pnpm --filter web lint` and
+`pnpm --filter web exec tsc --noEmit` passed. A local token audit verified all
+approved exact palette values, semantic mappings, Geist variables, 6px/8px radii,
+reduced motion and 19 AA text pairings per theme (minimum 4.83:1 light, 5.78:1 dark),
+plus focus-ring contrast above 3:1. The installed Tailwind compiler successfully
+compiled all CSS imports and 43 semantic color utility families without a worker.
+These checks do not claim a full rendered accessibility audit.
+
+`pnpm --filter web build` initially failed to fetch Google Fonts in the sandbox.
+The approved network retry reached CSS processing but remained blocked by the
+recurring Turbopack worker port-bind restriction (`Operation not permitted`). No
+successful production build or browser theme/hydration check is claimed. Existing
+ESLint 10 peer-range warnings from import/jsx-a11y/react plugins remain; the
+installed next-themes 0.4.6 supports React 19, and lint passed. Versions were not
+upgraded to suppress those warnings. `git diff --check` passed; backend and shared
+CLAUDE instruction references were preserved.

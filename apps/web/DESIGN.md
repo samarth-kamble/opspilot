@@ -1,0 +1,213 @@
+# OpsPilot frontend architecture and design system
+
+## Scope and implementation
+
+OP-05.8.1 establishes tokens, Geist typography and light/dark/system theming.
+The existing starter route remains a starter, with semantic styling only. There
+are no product screens, authentication pages, marketing landing page, API calls,
+Zustand stores or server-state integrations in this milestone. No approved OpsPilot
+logo assets were found; do not invent a logo or repurpose the Next.js/Vercel starter
+assets as OpsPilot branding.
+
+## Folder conventions
+
+Keep `app/` at the application root, not `src/app/`. The existing `@/*` alias maps
+to `apps/web/*`; keep shadcn aliases in `components.json` consistent. This is the
+target structure; create folders only when actual code needs them:
+
+```text
+apps/web/
+├── app/
+│   ├── layout.tsx               # Server root layout, fonts and provider boundary
+│   ├── globals.css              # Tailwind v4 theme and semantic tokens
+│   ├── (marketing)/             # Future public product routes
+│   ├── (auth)/                  # Future authentication routes
+│   ├── (onboarding)/            # Future onboarding routes
+│   ├── (workspace)/             # Future tenant-scoped application routes
+│   └── (account)/               # Future user account routes
+├── components/
+│   ├── ui/                     # Existing official shadcn primitives
+│   ├── shared/                 # Reusable application compositions
+│   ├── layouts/                # Shared layout compositions
+│   └── brand/                  # Approved brand assets/components, when supplied
+├── features/<feature>/
+│   ├── components/             # UI used only by this feature
+│   ├── api/                    # Feature contracts and API functions
+│   ├── hooks/                  # Feature hooks and query/mutation hooks
+│   ├── schemas/                # Feature validation schemas
+│   └── types/                  # Feature types
+├── stores/                     # Minimal global Zustand client state
+├── providers/                  # Theme/tooltip now; future providers when needed
+├── lib/                        # Shared utilities and future HTTP infrastructure
+├── hooks/                      # Genuinely reusable hooks
+├── config/                     # Validated application configuration
+└── types/                      # Truly shared types
+```
+
+Route groups do not change URL paths. Add their nested layouts with real routes;
+do not scaffold empty groups, duplicate route URLs or placeholder pages. Keep one
+root layout. Routes are thin compositions; business logic belongs to its feature.
+Server Components are the default. Add a Client Component boundary only for state,
+events, browser APIs or a library that requires it. Passing server-rendered children
+through AppProviders does not make the entire application a Client Component.
+Use App Router loading/error/not-found boundaries, streaming and nested layouts
+when their behavior is needed. Do not create a duplicate Next.js authentication
+backend or bypass Identity with a separate auth implementation.
+
+Feature-only components stay within the feature. Promote reusable compositions to
+`components/shared`, shared shells to `components/layouts`, and approved branding
+to `components/brand`. Shared code must not import feature implementations.
+Do not create generic factories, barrel files or empty subpackages without a need.
+
+## Component and dependency policy
+
+Use official shadcn primitives wherever available. Check `components/ui` first;
+the current base-nova components use Base UI. Preserve that implementation, public
+props, keyboard behavior, aliases and existing customizations. Install a missing
+primitive with the official CLI from `apps/web`: `pnpm exec shadcn add <component>`.
+Review the diff; do not overwrite customized files without a specific reason.
+Never recreate an available primitive with raw HTML or a parallel component system.
+Compose application components from the primitives. Use the existing Lucide icons,
+generally `size-4` (16px); icon-only actions require accessible names.
+
+Preserve the existing Next.js, React, TypeScript, Tailwind, shadcn and pnpm versions.
+Install only dependencies required by the current milestone. `next-themes` is the
+only new foundation dependency. Keep one root pnpm workspace lockfile. Inspect
+existing dependencies before adding any framework or component package.
+
+## Theme and visual language
+
+`app/globals.css` is the Tailwind v4 source of truth. `@theme inline` maps all shadcn
+and status variables to utilities. Never add a redundant Tailwind v3 config.
+`components.json` uses Zinc for future CLI generation; base-nova remains unchanged.
+Use Geist Sans and Geist Mono through `next/font`; fonts are configured once in the
+root layout. Keep `--font-sans` and `--font-heading` mapped to `--font-geist-sans`,
+not a self-referencing variable. Mono is for code and identifiers.
+
+| Token | Light | Dark |
+| --- | --- | --- |
+| background | #FFFFFF | #09090B |
+| foreground | #18181B | #FAFAFA |
+| primary | #15803D | #4ADE80 |
+| primary-foreground | #FFFFFF | #052E16 |
+| secondary/muted | #F4F4F5 | #27272A |
+| muted-foreground | #71717A | #A1A1AA |
+| border/input | #E4E4E7 | #27272A |
+| sidebar | #FAFAFA | #111113 |
+| destructive | #DC2626 | #F87171 |
+| success / foreground | #15803D / #FFFFFF | #4ADE80 / #052E16 |
+| warning / foreground | #854D0E / #FFFFFF | #FACC15 / #422006 |
+| info / foreground | #1D4ED8 / #FFFFFF | #60A5FA / #172554 |
+| critical / foreground | #B91C1C / #FFFFFF | #F87171 / #450A0A |
+
+Card, popover, accent, ring, destructive foreground, sidebar and chart variables
+complete the theme in CSS. Green is restrained: primary actions, selected context
+and success. Warning, info and critical colors convey real status, not decoration.
+Pair `bg-success` with `text-success-foreground`, and likewise for other statuses.
+Always include text or an icon/accessible label; color alone is not a status.
+
+Component colors use semantic classes: `bg-background`, `bg-card`, `text-foreground`,
+`bg-primary`, `text-primary-foreground`, `border-border`, `text-muted-foreground`,
+`bg-overlay/10`. Do not embed hex/RGB literals, palette utilities such as `bg-zinc-50`,
+inline color values or dark-only color overrides in application components. Values
+belong in theme tokens. Chart data must reference semantic/chart tokens; existing
+Recharts selectors matching library-generated colors are selectors, not a new palette.
+
+Check actual color pairs, not just individual tokens. Standard text needs WCAG AA
+4.5:1 contrast; large text and meaningful graphics need 3:1. Light muted foreground
+on white is 4.83:1, but on secondary/muted it is only 4.40:1. Use
+`text-muted-surface-foreground` (#52525B light, #A1A1AA dark) or `text-foreground`
+for small text on those surfaces. Do not assume translucent status backgrounds or
+opacity-based hover states preserve contrast. Destructive buttons/badges use their
+solid paired foreground token. Primary hovers use `bg-primary-hover` rather than
+fading the background beneath a light label. Subtle borders are not the sole indication of an
+interactive control: provide labels and visible keyboard focus. A 2px full-strength
+semantic ring with offset supplies focus feedback. Test real composed controls
+and charts for contrast and accessible interaction when screens are implemented.
+
+Spacing uses Tailwind's 4px base scale. Prefer 4/8/12/16/24/32px layout rhythm;
+small optical adjustments inside existing primitives need not trigger a rewrite.
+Button corners are 6px (`rounded-md`, including carousel navigation); cards are
+8px (existing `rounded-xl` maps to the 8px card radius). Avoid pill buttons and
+large radii; native round avatars, radio dots, switches and progress tracks are
+functional exceptions, not permission to round rectangular actions into pills.
+Use subtle borders, minimal shadows, ordinary body sizes and clear hierarchy.
+
+AppProviders uses next-themes with class-based light/dark themes, default `system`,
+system updates and color-scheme support. Its pre-hydration script sets the root
+class; hydration-warning suppression is scoped to `html` only. Future controls can
+use `useTheme().setTheme('light' | 'dark' | 'system')`; render theme-dependent control
+labels only after mounting to avoid hydration mismatches. No theme selector page
+is created now. Only the non-sensitive theme preference persists under
+`opspilot-theme`; it is unrelated to authentication state.
+See the [next-themes App Router guidance](https://github.com/pacocoursey/next-themes#with-app).
+
+Transitions must communicate interaction or state changes, not decorate navigation.
+Theme changes disable transitions. The global reduced-motion media query suppresses
+animations/transitions and smooth scrolling. Loading states still need meaningful
+text; do not rely on a moving spinner alone.
+
+## Permanent visual and content rules
+
+- No purple gradients or decorative gradients.
+- No pill-shaped buttons or excessive border radii.
+- No fake reviews, metrics, customers or testimonials.
+- No vague hero headlines, generic AI copy or excessive em dashes.
+- No emoji icons.
+- No excessive scroll animations or cursor animations.
+- No unsolicited “Made with AI” branding.
+- No AI-generated decorative photography or fake product screenshots.
+- No excessive glassmorphism, glows, floating blobs or decorative shapes.
+- No unnecessary cards, nested cards or bento layouts.
+- No oversized typography without purpose or unnecessary badges.
+- No fabricated product capabilities; distinguish implemented features from plans.
+- Maintain consistent spacing, typography and visual hierarchy.
+- Support responsive layouts, keyboard navigation and reduced motion.
+- Provide meaningful loading, empty, error and disabled states; name the action or
+  resource involved, explain recoverable failures and keep disabled behavior clear.
+
+Approved design workflow: Claude Frontend Design for initial UI creation,
+Impeccable for design refinement, and Unslop for focused visual audits. Use skills
+selectively and only when available. These skills are not available in this
+session; do not invent invocations or install substitutes. A tool does not override
+this document, accessibility requirements or the requested scope.
+
+## Future API and state architecture (not implemented)
+
+| Tool | Responsibility |
+| --- | --- |
+| Axios | One centralized HTTP client in `lib`, with feature API functions |
+| TanStack Query | Server state, mutations, invalidation and query lifecycle |
+| Zustand | Minimal global client state only; never duplicate the query cache |
+| React Hook Form + Zod | Form state and shared input validation contracts |
+| TanStack Table | Data tables composed with existing shadcn primitives |
+| Sonner | Notifications with actionable, accessible messages |
+| Vitest + Playwright | Focused unit/component checks and browser workflows |
+
+Do not install or integrate these libraries until needed by an authorized task.
+The existing toast primitive does not mean Sonner is integrated.
+
+All backend traffic must use API Gateway, locally `http://localhost:8080`, including
+OAuth browser navigation. Do not call Identity :8081 or other microservices from
+the frontend. Keep access tokens only in memory and refresh tokens only in HttpOnly
+cookies. Never put auth tokens in localStorage, sessionStorage, persisted Zustand
+stores, URLs or logs. Browser preference persistence must never be reused for auth.
+
+Future Axios/Query auth work must preserve credentialed CORS, exact trusted Origin,
+JSON and X-OpsPilot-CSRF:1 for cookie operations. Plan single-flight refresh across
+browser tabs, not merely one promise per tab: the backend deliberately revokes a
+family when a rotated refresh token is reused. Coordinate with browser locks and
+messages as appropriate in that milestone; do not implement a partial interceptor
+now. Separate server-state caches by authenticated user and trusted active tenant,
+clear sensitive caches on logout/account changes, and invalidate/reset tenant data
+when switching organizations or authorization changes. JWT roles are not a
+substitute for server authorization. No mock API client or fake integration is
+part of this foundation.
+
+## Validation workflow
+
+From `apps/web`: `pnpm lint`, `pnpm exec tsc --noEmit`, then `pnpm build`.
+Inspect token mappings and pairwise contrast for both themes. Review
+`git diff --check` at the root. Type checks/builds do not prove browser hydration,
+screen-reader behavior or accessibility of future screens; verify those with
+real composed UI when it exists. Do not add test frameworks for token-only changes.
