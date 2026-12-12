@@ -1,0 +1,46 @@
+/* Reference: brief form crossfade and vertical recentering; persistent split shell.
+   240ms/ease-out is a practical approximation, not a recovered source easing curve. */
+html:has([data-auth-shell]) {
+  view-transition-name: none;
+}
+
+.auth-screen {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  view-transition-name: auth-content;
+  animation: auth-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-auth-transition] .auth-screen {
+  animation: none;
+}
+
+::view-transition-group(auth-content) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(auth-content) {
+  animation: auth-leave 160ms ease-out both;
+}
+
+::view-transition-new(auth-content) {
+  animation: auth-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes auth-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes auth-leave {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-screen { animation: none; }
+  ::view-transition-group(auth-content),
+  ::view-transition-old(auth-content),
+  ::view-transition-new(auth-content) { animation: none; }
+}

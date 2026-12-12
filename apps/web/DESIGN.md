@@ -3,11 +3,13 @@
 ## Scope and implementation
 
 OP-05.8.1 establishes tokens, Geist typography and light/dark/system theming.
-The existing starter route remains a starter, with semantic styling only. There
-are no product screens, authentication pages, marketing landing page, API calls,
-Zustand stores or server-state integrations in this milestone. No approved OpsPilot
-logo assets were found; do not invent a logo or repurpose the Next.js/Vercel starter
-assets as OpsPilot branding.
+The existing starter route remains a starter, with semantic styling only.
+OP-05.8.2 adds six UI-only authentication routes inside `(auth)`, a persistent split
+layout, shared password/theme controls and feature-scoped forms/state previews.
+There are no backend API calls, authentication state, token handling, marketing
+landing page, Zustand stores or server-state integrations. Use the existing green owl identity from OpsPilot Architecture Overview.png,
+rendered by OwlMark between Ops and Pilot. Do not substitute generic icons. Do not repurpose
+the Next.js/Vercel starter assets as OpsPilot branding.
 
 ## Folder conventions
 
@@ -135,10 +137,10 @@ Use subtle borders, minimal shadows, ordinary body sizes and clear hierarchy.
 
 AppProviders uses next-themes with class-based light/dark themes, default `system`,
 system updates and color-scheme support. Its pre-hydration script sets the root
-class; hydration-warning suppression is scoped to `html` only. Future controls can
-use `useTheme().setTheme('light' | 'dark' | 'system')`; render theme-dependent control
-labels only after mounting to avoid hydration mismatches. No theme selector page
-is created now. Only the non-sensitive theme preference persists under
+class; hydration-warning suppression is scoped to `html` only. ThemeToggle uses
+`useTheme().setTheme('light' | 'dark' | 'system')`; render theme-dependent control
+labels only after mounting to avoid hydration mismatches. No separate theme settings page
+is created. Only the non-sensitive theme preference persists under
 `opspilot-theme`; it is unrelated to authentication state.
 See the [next-themes App Router guidance](https://github.com/pacocoursey/next-themes#with-app).
 
@@ -211,3 +213,35 @@ Inspect token mappings and pairwise contrast for both themes. Review
 `git diff --check` at the root. Type checks/builds do not prove browser hydration,
 screen-reader behavior or accessibility of future screens; verify those with
 real composed UI when it exists. Do not add test frameworks for token-only changes.
+
+
+## Authentication UI (OP-05.8.2)
+
+The six implemented routes are `/login`, `/register`, `/forgot-password`,
+`/reset-password`, `/verify-email` and `/oauth/callback`. All share one `(auth)`
+layout with persistent branding, header/footer positions and compact centered
+forms. The technical panel is hidden below the lg breakpoint. Its original SVG
+is a conceptual topology, not telemetry, a logo or a product screenshot. Brand
+identity uses the existing green owl design, rendered as a semantic SVG between
+Ops and Pilot; do not substitute a generic icon.
+
+The supplied 19.44-second reference was inspected through Video Understanding,
+including dense samples of the login/signup transition around 1.25–1.58 seconds.
+It shows a brief crossfade and vertical recentering. Native View Transitions capture
+only `auth-content`, animate its bounds and fade/translate content over 240ms with
+an approximated ease-out curve; this is not a recovered source animation value.
+The shared shell stays mounted. Browsers without the API use template entry CSS;
+reduced motion bypasses native transitions and removes CSS animation. No Motion
+dependency, frozen-router internals, screenshot cloning or looping diagram animation
+is used. Keyboard navigation and browser back/forward retain normal Next behavior;
+full browser interaction remains to be verified where automation is available.
+
+UI state selectors on verification, reset and callback screens are explicitly
+labeled previews. They never verify an email, consume a link, authenticate a user
+or persist account state. Valid form submissions report that nothing was sent.
+Provider buttons make no provider request. Do not remove preview notices until a
+separately authorized API-integration task replaces these controls. Verification
+uses the existing email-link concept, never OTP; URL fragments are not read yet.
+Form validation mirrors basic Identity limits, including 15 Unicode code points,
+valid Unicode and a 72-byte UTF-8 maximum for new passwords. Server validation
+remains authoritative. Keep credentials out of logs and storage.

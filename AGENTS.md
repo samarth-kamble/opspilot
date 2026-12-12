@@ -33,7 +33,8 @@ Real provider consent has not been verified. OP-05.7 integrates Identity routing
 reactive JWT security, live session validation and distributed Gateway rate limits.
 Kafka integration and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`. OP-05.8.1 establishes its design system and frontend architecture
-in `apps/web/DESIGN.md`; product screens and API integration remain planned.
+in `apps/web/DESIGN.md`. OP-05.8.2 adds six UI-only authentication routes and a
+persistent auth shell; API integration and remaining product screens stay planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has been attempted; the latest supplied run failed on Central HTTP 429.
 The retry-policy update still needs a hosted rerun. Local Compose infrastructure exists; the
@@ -817,3 +818,45 @@ ESLint 10 peer-range warnings from import/jsx-a11y/react plugins remain; the
 installed next-themes 0.4.6 supports React 19, and lint passed. Versions were not
 upgraded to suppress those warnings. `git diff --check` passed; backend and shared
 CLAUDE instruction references were preserved.
+
+
+## Authentication UI (OP-05.8.2)
+
+`apps/web/app/(auth)` implements login, register, forgot-password, reset-password,
+verify-email and oauth/callback with thin route files. Shared PasswordInput,
+ThemeToggle, owl/text Logo, AuthLayout and conceptual InfrastructureVisual live
+under root components. Authentication-only components and advisory input validation
+live in `features/auth`. Use OwlMark, based on the existing green owl in OpsPilot Architecture Overview.png,
+between Ops and Pilot. Do not substitute generic icons. Do not use OTP for verification, add a
+Next auth backend or connect these preview controls to Identity without the next
+authorized integration task. No dependencies were added in OP-05.8.2.
+
+The supplied MOV reference was inspected, including the short login/signup
+crossfade and vertical recentering. An equal split, stacked provider buttons,
+centered compact form and persistent header/footer/branding adapt its structure.
+The branding uses semantic dark Zinc/green tokens, with no gradient, fake metrics,
+telemetry or product screenshots. Hide the panel below lg; allow forms to scroll
+on small/short viewports. The shared layout stays mounted during auth navigation.
+Native View Transitions animate content bounds/opacity/transforms at an approximate
+240ms ease-out, with a CSS entry fallback and reduced-motion bypass. Source easing
+cannot be recovered exactly from the recording. No animation dependency was added.
+
+All actions are explicitly UI-only. Valid submissions send nothing and do not
+simulate login. Verification/reset/callback selectors preview presentation states,
+not account state. No API client, auth store, URL token processing or token storage
+exists. Password visibility, theme options, input validation and navigation are
+local UI behavior only. Follow DESIGN.md and preserve official shadcn primitives;
+requested design skills were unavailable in this session.
+
+Validation on 2026-12-12: frontend lint and standalone TypeScript passed; production
+`pnpm --filter web build` passed and prerendered all six auth routes. Subsequent
+layout-only refinements were checked through the existing dev server. All six
+routes returned HTTP 200 with expected fields/shared shell. Fifteen focused
+validation checks passed (Unicode/byte limits, blank/malformed passwords and email
+boundaries). No live backend/provider requests were made. The existing localhost
+3000 dev server was reused without restarting or stopping it. Browser-tab access
+was unavailable and native Chrome accessibility inspection timed out, so screenshots,
+responsive pixel checks, interactive keyboard/theme behavior, native transition
+playback and browser reduced-motion emulation were not verified. Static responsive,
+focus, semantic-token and reduced-motion rules were reviewed; do not describe that
+review as an end-to-end accessibility test. Git whitespace/scope checks passed.

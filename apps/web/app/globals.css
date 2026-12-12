@@ -164,7 +164,8 @@
 }
 
 @layer utilities {
-  :focus-visible {
+  /* Inputs own their focus ring; grouped controls delegate it to the wrapper. */
+  :focus-visible:not([data-slot="input"], [data-slot="input-group-control"], [data-slot="textarea"]) {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
