@@ -38,6 +38,8 @@ management:
         enabled: true
 
 identity:
+  gateway:
+    service-token: ${IDENTITY_GATEWAY_SERVICE_TOKEN:}
   oauth:
     frontend-url: ${IDENTITY_OAUTH_FRONTEND_URL:http://localhost:3000/oauth/callback}
     state-seconds: ${IDENTITY_OAUTH_STATE_SECONDS:300}
@@ -50,7 +52,7 @@ identity:
         enabled: ${IDENTITY_GOOGLE_ENABLED:false}
         client-id: ${IDENTITY_GOOGLE_CLIENT_ID:}
         client-secret: ${IDENTITY_GOOGLE_CLIENT_SECRET:}
-        callback-url: ${IDENTITY_GOOGLE_CALLBACK_URL:http://localhost:8081/api/v1/auth/oauth/google/callback}
+        callback-url: ${IDENTITY_GOOGLE_CALLBACK_URL:http://localhost:8080/api/v1/auth/oauth/google/callback}
         authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
         token-uri: https://oauth2.googleapis.com/token
         jwks-uri: https://www.googleapis.com/oauth2/v3/certs
@@ -59,7 +61,7 @@ identity:
         enabled: ${IDENTITY_GITHUB_ENABLED:false}
         client-id: ${IDENTITY_GITHUB_CLIENT_ID:}
         client-secret: ${IDENTITY_GITHUB_CLIENT_SECRET:}
-        callback-url: ${IDENTITY_GITHUB_CALLBACK_URL:http://localhost:8081/api/v1/auth/oauth/github/callback}
+        callback-url: ${IDENTITY_GITHUB_CALLBACK_URL:http://localhost:8080/api/v1/auth/oauth/github/callback}
         authorization-uri: https://github.com/login/oauth/authorize
         token-uri: https://github.com/login/oauth/access_token
         user-uri: https://api.github.com/user

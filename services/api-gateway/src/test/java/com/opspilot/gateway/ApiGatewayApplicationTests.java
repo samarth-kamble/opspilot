@@ -14,8 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class ApiGatewayApplicationTests {
+class ApiGatewayApplicationTests extends GatewayTestSupport {
 
     @LocalServerPort
     private int port;
@@ -33,7 +32,7 @@ class ApiGatewayApplicationTests {
                 assertThat(health.has("components")).isFalse();
                 assertThat(health.has("details")).isFalse();
             }
-            assertThat(get(client, "env").statusCode()).isEqualTo(404);
+            assertThat(get(client, "env").statusCode()).isEqualTo(403);
         }
     }
 

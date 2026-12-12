@@ -14,7 +14,7 @@ services. Each has its own entry point, YAML configuration, executable JAR plugi
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
 and health/probe checks, with zero Ollama requests. Root configuration and
-ADRs 0001–0010 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
+ADRs 0001–0011 are in place. Identity persistence (OP-05.1) includes PostgreSQL/Flyway,
 six JPA entities/repositories, membership/session integrity constraints and an
 idempotent provisioning script. Seven identity PostgreSQL integration tests passed
 on 2026-12-09. OP-05.2 adds email/password registration with BCrypt and default-deny
@@ -29,8 +29,9 @@ tests on 2026-12-10. OP-05.5B implements email verification, password recovery a
 opt-in SMTP delivery, with 112 focused tests passing on 2026-12-11. SMTP is disabled
 by default; controlled mail adapters were tested, not real external delivery.
 OP-05.6 adds opt-in Google/GitHub OAuth and explicit linking with 135 passing tests.
-Real provider consent has not been verified. Kafka integration, gateway routes and
-agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
+Real provider consent has not been verified. OP-05.7 integrates Identity routing,
+reactive JWT security, live session validation and distributed Gateway rate limits.
+Kafka integration and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`; product screens remain planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has been attempted; the latest supplied run failed on Central HTTP 429.
@@ -48,7 +49,7 @@ imports it; avoid maintaining duplicate instructions.
   pnpm Workspaces, TanStack Query where useful, and initially SSE for live updates.
 - Backend: Java 27, Spring Boot, native Maven Multi-Module, Spring Security,
   Spring Data JPA, Bean Validation, Flyway, REST, OpenAPI and Actuator.
-  Spring Cloud Gateway is planned for gateway responsibilities.
+  Spring Cloud Gateway implements the Identity edge; other service routes remain planned.
 - AI: Spring AI is the primary framework. Use provider-independent interfaces
   where practical, structured outputs, MCP tools, RAG and AI evaluations.
 - Data: PostgreSQL, pgvector, Redis; Caffeine only when justified.
@@ -114,7 +115,8 @@ Default ports are gateway 8080, identity 8081, monitoring 8082, incident 8083,
 AI agent 8084, recovery 8085 and notification 8086. Each uses its directory name as
 `spring.application.name` and `application.yml`. Gateway stays reactive (WebFlux/Netty);
 other applications use MVC/Tomcat. Only health and its liveness/readiness probes are
-exposed through Actuator; details are hidden. Do not add gateway routes yet.
+exposed through Actuator; details are hidden. Gateway routes only the explicit Identity contracts (ADR 0011);
+other service routes remain unimplemented.
 
 The future frontend includes authentication, organizations, monitoring, incidents,
 investigations, approvals, knowledge management, notifications, audits and settings.
@@ -356,7 +358,7 @@ Redis login limits use one atomic expiring script for independent normalized
 account/IP counters: defaults 10/account and 100/IP per 15 minutes, counting all
 attempts. Redis is required: failure returns 503/Retry-After 5, never a bypass.
 Exceeded limits return 429/Retry-After with no session. This is standalone Redis
-protection separate from future gateway rate limiting. Use the existing Redis
+protection separate from the OP-05.7 Gateway rate limits. Use the existing Redis
 configuration; tests start their own disposable Redis alongside PostgreSQL.
 
 Verified 2026-12-10: focused Maven clean verify passed 31 tests, including all
@@ -392,8 +394,8 @@ Do not add retry grace or delete consumed-token history without a reviewed polic
 All bearer-authenticated Identity requests check active user/session-family state
 in addition to JWT cryptography. Session APIs use JWT sub and return only family
 id, userAgent, ipAddress, logical createdAt and absolute expiresAt. Other-user or
-unknown session IDs return 404. Future gateway/downstream services need their own
-revocation enforcement for immediate invalidation; no such integration exists yet.
+unknown session IDs return 404. OP-05.7 now enforces revocation at Gateway. Future downstream services still
+need their own revocation enforcement for immediate invalidation.
 
 POST refresh/logout authenticate by HttpOnly cookie only and ignore Authorization
 headers. They require exact allowed Origin, `X-OpsPilot-CSRF: 1`, JSON content type
@@ -408,7 +410,8 @@ New origin/limit settings are listed in .env.example.
 
 Verified 2026-12-10: focused Maven clean verify passed 47 tests, including all 31
 prior tests and 16 lifecycle integration tests against disposable PostgreSQL/Redis.
-History cleanup and gateway revocation propagation remain unimplemented.
+History cleanup remains unimplemented. OP-05.7 adds live Gateway validation;
+other downstream revocation enforcement remains unimplemented.
 OP-05.5 now implements organization management and RBAC as documented below.
 Hosted CI was not run; no persistent infrastructure changed.
 
@@ -695,3 +698,65 @@ this inventory is not a claim of framework compatibility.
 
 Do not invent additional features before the core platform is completed. Each
 phase requires an explicit task; this roadmap does not authorize implementation.
+
+
+## API Gateway integration (OP-05.7)
+
+See `docs/adr/0011-api-gateway-identity-integration.md`. Gateway port 8080 is the
+public entry point for the explicit Identity method/path allowlist and JWKS.
+Health/probes describe Gateway itself. Internal Identity APIs, other Actuator
+endpoints and unknown routes are denied. Identity remains independently secured.
+Protected requests validate RS256 issuer/audience/required claims, then consult
+current Identity session/user/tenant/role state without positive authorization
+caching. Forward the original Bearer token, never unsigned identity claims.
+
+Export the same random `IDENTITY_GATEWAY_SERVICE_TOKEN` (32–256 characters) to
+both applications. Keep it external and absent from Postman. Gateway strips client
+identity/internal/forwarded metadata and adds authenticated service/IP metadata;
+Identity accepts client IP only after service authentication. Defaults use socket
+peer addresses, not arbitrary forwarded headers. Production requires private
+Identity networking, application TLS and mTLS deployment; mTLS is not provisioned
+by application code. HTTP upstreams are allowed only on loopback in local-dev.
+
+Reactive Redis defaults: public auth 60/IP/minute, protected 120/user/minute,
+OAuth initiation 20/IP/minute, JWKS 60/IP/minute. Fail closed on Redis or Identity
+validation errors (503); quotas return 429/Retry-After. Preserve Identity-specific
+limits and cookie Origin/JSON/X-OpsPilot-CSRF protections. Explicit credentialed
+CORS, bounded correlation IDs/body/headers/timeouts and sanitized ProblemDetails
+apply; do not retry mutation requests. Default ports and every Gateway setting
+are in `.env.example`; both apps share JWT issuer/audience and Redis configuration.
+
+OAuth callback defaults now use `http://localhost:8080/api/v1/auth/oauth/google/callback`
+and `http://localhost:8080/api/v1/auth/oauth/github/callback`. Providers remain
+opt-in. Update explicit local callback overrides to match provider console entries.
+The one Postman collection defaults to baseUrl localhost:8080, directIdentityUrl
+localhost:8081 (local diagnostics) and mailpitUrl localhost:18025. Gateway quota
+stress is opt-in and separate from ordinary request execution. Never include
+private service endpoints or credentials in the public collection.
+
+Verified 2026-12-11: combined Gateway/Identity `clean verify` passed 158 tests
+(19 Gateway and 139 Identity, including all 135 prior regressions), zero failures,
+errors or skips. New Identity tests cover service authentication, revoked/inactive
+sessions, stale organization/role context and authenticated client IP forwarding.
+Gateway tests cover real Redis atomic counters/concurrency/expiry, JWT validation,
+per-request authorization, fail-closed Redis/Identity errors, routing isolation,
+CORS/CSRF, headers/body limits, timeout/no-retry behavior, cookies and redirects.
+An initial startup bean-name collision was corrected before final verification.
+
+Packaged applications passed 42 live smoke requests through Gateway 8080 with a
+temporary Identity instance on 9081, using existing PostgreSQL/Redis and synthetic
+HTTP OAuth providers. Full Google/GitHub flows verified PKCE, Google signed ID
+identity/nonce validation, gateway callback URLs, browser cookies, one-use exchange,
+new sessions and replay rejection. Registration/login, JWT/JWKS, stale tenant and
+revoked access, refresh rotation/reuse/logout, CORS/CSRF, spoofed headers, internal
+isolation, correlation IDs, size limits and public rate rejection also passed.
+Only the smoke-test application processes were stopped; persistent databases and
+volumes were preserved. Existing infrastructure was reused; SMTP/real provider
+consent and production TLS/mTLS were not tested. Netty reported its existing
+macOS native DNS fallback warning; local requests still passed.
+
+The Postman collection passed the official v2.1 Draft-04 JSON Schema and all 83
+script syntax checks. Its 80 requests cover every one of the 39 public
+controller/health contracts; the private validation contract is excluded. The
+Postman runner itself was not executed. `git diff --check` and final scope review
+passed. GitHub-hosted execution was not performed for OP-05.7.

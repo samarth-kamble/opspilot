@@ -1,12 +1,47 @@
+server:
+  port: 8080
+  forward-headers-strategy: none
+  max-http-request-header-size: 16KB
 spring:
   application:
     name: api-gateway
-  main:
-    web-application-type: reactive
-
-server:
-  port: 8080
-
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      connect-timeout: 1s
+      timeout: 1s
+  cloud:
+    gateway:
+      server:
+        webflux:
+          forwarded:
+            enabled: false
+          x-forwarded:
+            enabled: false
+          httpclient:
+            connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT_MS:30000}ms
+            max-header-size: 16KB
+opspilot:
+  gateway:
+    identity-url: ${GATEWAY_IDENTITY_URL:http://localhost:8081}
+    jwks-url: ${GATEWAY_JWKS_URL:${GATEWAY_IDENTITY_URL:http://localhost:8081}/.well-known/jwks.json}
+    issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
+    audience: ${IDENTITY_JWT_AUDIENCE:opspilot-api}
+    service-token: ${IDENTITY_GATEWAY_SERVICE_TOKEN:}
+    allowed-origins: ${GATEWAY_ALLOWED_ORIGINS:http://localhost:3000}
+    public-limit: ${GATEWAY_PUBLIC_LIMIT:60}
+    user-limit: ${GATEWAY_USER_LIMIT:120}
+    oauth-limit: ${GATEWAY_OAUTH_LIMIT:20}
+    jwks-limit: ${GATEWAY_JWKS_LIMIT:60}
+    window-seconds: ${GATEWAY_RATE_WINDOW_SECONDS:60}
+    body-bytes: ${GATEWAY_BODY_BYTES:65536}
+    header-bytes: ${GATEWAY_HEADER_BYTES:8192}
+    connect-timeout-ms: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+    response-timeout-ms: ${GATEWAY_RESPONSE_TIMEOUT_MS:30000}
+    validation-timeout-ms: ${GATEWAY_VALIDATION_TIMEOUT_MS:2000}
 management:
   endpoints:
     web:

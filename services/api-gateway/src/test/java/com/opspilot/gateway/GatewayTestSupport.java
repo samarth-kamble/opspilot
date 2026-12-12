@@ -1,0 +1,92 @@
+package com.opspilot.gateway;
+
+import com.nimbusds.jose.*;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.*;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.*;
+import com.sun.net.httpserver.*;
+import java.net.*;
+import java.net.http.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.*;
+import org.testcontainers.containers.GenericContainer;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("local-dev")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+abstract class GatewayTestSupport {
+    static final String SERVICE = "synthetic-gateway-test-credential-32-characters";
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
+    static final RSAKey KEY;
+    static final HttpServer IDENTITY;
+    static final AtomicInteger VALIDATIONS = new AtomicInteger(), REQUESTS = new AtomicInteger();
+    static volatile int validationStatus = 204;
+    static volatile boolean slow;
+    static volatile Map<String,List<String>> received = Map.of();
+    static volatile String receivedQuery;
+    static {
+        try {
+            REDIS.start(); KEY = new RSAKeyGenerator(2048).keyID("gateway-test").generate();
+            IDENTITY = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            IDENTITY.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+            IDENTITY.createContext("/", exchange -> {
+                try {
+                    String path = exchange.getRequestURI().getPath();
+                    if (path.equals("/.well-known/jwks.json")) { send(exchange, 200, "{\"keys\":[" + KEY.toPublicJWK().toJSONString() + "]}"); return; }
+                    if (path.equals("/internal/v1/identity/sessions/validate")) {
+                        VALIDATIONS.incrementAndGet();
+                        send(exchange, SERVICE.equals(exchange.getRequestHeaders().getFirst("X-OpsPilot-Service-Credential")) ? validationStatus : 403, ""); return;
+                    }
+                    REQUESTS.incrementAndGet(); received = new TreeMap<>(String.CASE_INSENSITIVE_ORDER); received.putAll(exchange.getRequestHeaders()); receivedQuery = exchange.getRequestURI().getRawQuery();
+                    if (slow) Thread.sleep(800);
+                    if (path.endsWith("/authorize")) { exchange.getResponseHeaders().add("Location", "http://mock-provider/authorize?code_challenge=pkce&state=opaque"); exchange.getResponseHeaders().add("Set-Cookie", "binding=opaque; Path=/api/v1/auth/oauth; HttpOnly; SameSite=Lax"); send(exchange, 302, ""); }
+                    else if (path.endsWith("/callback")) { exchange.getResponseHeaders().add("Location", "http://localhost:3000/oauth/callback#code=opaque"); send(exchange, 303, ""); }
+                    else if (path.endsWith("/refresh") || path.endsWith("/exchange")) { exchange.getResponseHeaders().add("Set-Cookie", "refresh=opaque; Path=/api/v1/auth; HttpOnly; SameSite=Strict; Secure"); send(exchange, 200, "{}"); }
+                    else if (path.endsWith("/forgot-password")) { exchange.getResponseHeaders().add("Retry-After", "17"); send(exchange, 429, "{\"status\":429,\"detail\":\"Identity limit\"}"); }
+                    else { exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "http://localhost:3000"); exchange.getResponseHeaders().add("Access-Control-Allow-Credentials", "true"); send(exchange, path.endsWith("/register") ? 201 : 200, "{}"); }
+                } catch (Exception ignored) { exchange.close(); }
+            }); IDENTITY.start();
+        } catch (Exception error) { throw new ExceptionInInitializerError(error); }
+    }
+    static void send(HttpExchange exchange, int status, String body) throws java.io.IOException {
+        exchange.getResponseHeaders().set("Content-Type", "application/problem+json");
+        byte[] bytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        if (bytes.length > 0) exchange.getResponseBody().write(bytes); exchange.close();
+    }
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry p) {
+        String upstream = "http://127.0.0.1:" + IDENTITY.getAddress().getPort();
+        p.add("opspilot.gateway.identity-url", () -> upstream); p.add("opspilot.gateway.jwks-url", () -> upstream + "/.well-known/jwks.json");
+        p.add("opspilot.gateway.service-token", () -> SERVICE);
+        p.add("spring.data.redis.host", REDIS::getHost); p.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        p.add("spring.data.redis.password", () -> "");
+        p.add("opspilot.gateway.public-limit", () -> 4); p.add("opspilot.gateway.user-limit", () -> 4);
+        p.add("opspilot.gateway.oauth-limit", () -> 2); p.add("opspilot.gateway.jwks-limit", () -> 3);
+        p.add("opspilot.gateway.window-seconds", () -> 1); p.add("opspilot.gateway.body-bytes", () -> 1024);
+        p.add("opspilot.gateway.header-bytes", () -> 4096);
+        p.add("spring.cloud.gateway.server.webflux.httpclient.response-timeout", () -> "300ms");
+    }
+    @LocalServerPort int port;
+    final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(3)).build();
+    HttpResponse<String> request(String method, String path, String body, String... headers) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(5));
+        builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        if (headers.length > 0) builder.headers(headers);
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+    String token(String issuer, String audience, Instant expiry, boolean claims) throws Exception {
+        var builder = new JWTClaimsSet.Builder().subject(UUID.randomUUID().toString()).issuer(issuer).audience(audience)
+                .issueTime(Date.from(Instant.now().minusSeconds(300))).expirationTime(Date.from(expiry));
+        if (claims) builder.jwtID(UUID.randomUUID().toString()).claim("sid", UUID.randomUUID().toString());
+        var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(), builder.build());
+        jwt.sign(new RSASSASigner(KEY)); return jwt.serialize();
+    }
+    String token() throws Exception { return token("http://localhost:8081", "opspilot-api", Instant.now().plusSeconds(900), true); }
+}

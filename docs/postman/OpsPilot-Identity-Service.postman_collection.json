@@ -2,7 +2,7 @@
   "info": {
     "name": "OpsPilot — Identity Service (OP-05.1–OP-05.5B)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Workspace port note: another project currently owns localhost:1025/8025. OpsPilot Mailpit runs on localhost:11025 (SMTP) / localhost:18025 (UI/API). Set this collection's mailpitUrl to http://localhost:18025 for this workspace. Its exported default remains the requested http://localhost:8025. Configure Compose host ports with OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.\n\nLocal development only. Start Identity on :8081 with local-dev, PostgreSQL, Redis, JWT keys and SMTP-enabled Mailpit (:1025, UI/API :8025). No real credentials or tokens are included. All secrets and disposable email/password values begin empty and are populated locally at runtime. Clear runtime secrets before exporting/sharing.\n\nOrdered happy path: run folders top-to-bottom with runDestructive=false and runTokenReuse=false. This creates and verifies two disposable accounts, logs them in, inspects recovery messages, rotates the primary session, creates separate organizations, switches the primary tenant, and invites/accepts the secondary user. Membership and security assertions follow. Clear testEmail, secondaryEmail, resource IDs, tokens and organizationSlug before starting another disposable run. Individual requests can be sent after supplying their documented prerequisites.\n\nMailpit helper requests are OPTIONAL: they poll the LOCAL API for the newest message matching the exact recipient and subject, retrieve its body and capture fragment tokens. If unavailable, skip helpers and manually copy only the 43-character token after #token= from the relevant latest Mailpit email into verificationToken, secondaryVerificationToken, resetToken or invitationToken. Frontend pages are not implemented; POST the token to the API. Never use these unauthenticated Mailpit requests against production.\n\nCookie handling: enable the Postman cookie jar. Under local-dev the HttpOnly SameSite=Strict refresh cookie is intentionally non-Secure on HTTP, Path=/api/v1/auth; primary Login and Refresh store it automatically. Secondary Login disables cookies so it cannot overwrite the primary device. Refresh/logout use Origin, X-OpsPilot-CSRF: 1, Content-Type: application/json and no Bearer auth. Use localhost consistently, not a mixture of localhost/127.0.0.1. Do not coordinate simultaneous refreshes: strict token replay revokes the family.\n\nDestructive and reuse folders are guarded and skipped by default, even during a whole-collection run. Enable their flags ONLY after review, then run selected requests individually with suitable fixtures; they are not a second automatic happy path. Reset, role changes, removal, transfer, logout and deactivation intentionally change state. Transfer/tenant changes require replacing the access JWT via Refresh. Rejection/revocation need a still-PENDING invitation and a verified matching recipient. Reuse tests create an isolated login family with cookies disabled and do not replace the normal cookie jar/accessToken. Session revocation is enforced by Identity, not yet gateway/downstream services.\n\nCoverage: all 36 controller method/path endpoints plus 3 exposed Actuator health/probe GET endpoints. Optional Mailpit routes and OPTIONS preflights are helpers, not Identity endpoints. Expected statuses are assertions for the specified fixture state. Rate limits use original configured defaults and must not be bypassed or reset on shared Redis.\n\nOP-05.6 adds 8 OAuth/account endpoint contracts, for 39 total Identity routes. The guarded OAuth folder documents both providers and browser-cookie transfer constraints. Never put client secrets in this collection. Actual provider consent/login has not been performed by automated tests."
+    "description": "Workspace port note: another project currently owns localhost:1025/8025. OpsPilot Mailpit runs on localhost:11025 (SMTP) / localhost:18025 (UI/API). Set this collection's mailpitUrl to http://localhost:18025 for this workspace. Its exported default remains the requested http://localhost:8025. Configure Compose host ports with OPSPILOT_MAILPIT_SMTP_PORT / OPSPILOT_MAILPIT_HTTP_PORT.\n\nLocal development only. Start Identity on :8081 with local-dev, PostgreSQL, Redis, JWT keys and SMTP-enabled Mailpit (:1025, UI/API :8025). No real credentials or tokens are included. All secrets and disposable email/password values begin empty and are populated locally at runtime. Clear runtime secrets before exporting/sharing.\n\nOrdered happy path: run folders top-to-bottom with runDestructive=false and runTokenReuse=false. This creates and verifies two disposable accounts, logs them in, inspects recovery messages, rotates the primary session, creates separate organizations, switches the primary tenant, and invites/accepts the secondary user. Membership and security assertions follow. Clear testEmail, secondaryEmail, resource IDs, tokens and organizationSlug before starting another disposable run. Individual requests can be sent after supplying their documented prerequisites.\n\nMailpit helper requests are OPTIONAL: they poll the LOCAL API for the newest message matching the exact recipient and subject, retrieve its body and capture fragment tokens. If unavailable, skip helpers and manually copy only the 43-character token after #token= from the relevant latest Mailpit email into verificationToken, secondaryVerificationToken, resetToken or invitationToken. Frontend pages are not implemented; POST the token to the API. Never use these unauthenticated Mailpit requests against production.\n\nCookie handling: enable the Postman cookie jar. Under local-dev the HttpOnly SameSite=Strict refresh cookie is intentionally non-Secure on HTTP, Path=/api/v1/auth; primary Login and Refresh store it automatically. Secondary Login disables cookies so it cannot overwrite the primary device. Refresh/logout use Origin, X-OpsPilot-CSRF: 1, Content-Type: application/json and no Bearer auth. Use localhost consistently, not a mixture of localhost/127.0.0.1. Do not coordinate simultaneous refreshes: strict token replay revokes the family.\n\nDestructive and reuse folders are guarded and skipped by default, even during a whole-collection run. Enable their flags ONLY after review, then run selected requests individually with suitable fixtures; they are not a second automatic happy path. Reset, role changes, removal, transfer, logout and deactivation intentionally change state. Transfer/tenant changes require replacing the access JWT via Refresh. Rejection/revocation need a still-PENDING invitation and a verified matching recipient. Reuse tests create an isolated login family with cookies disabled and do not replace the normal cookie jar/accessToken. Session revocation is enforced by Identity, not yet gateway/downstream services.\n\nCoverage: all 36 controller method/path endpoints plus 3 exposed Actuator health/probe GET endpoints. Optional Mailpit routes and OPTIONS preflights are helpers, not Identity endpoints. Expected statuses are assertions for the specified fixture state. Rate limits use original configured defaults and must not be bypassed or reset on shared Redis.\n\nOP-05.6 adds 8 OAuth/account endpoint contracts, for 39 total Identity routes. The guarded OAuth folder documents both providers and browser-cookie transfer constraints. Never put client secrets in this collection. Actual provider consent/login has not been performed by automated tests.\n\nOP-05.7: baseUrl defaults to the secured gateway at localhost:8080; directIdentityUrl is localhost:8081 for explicit local health diagnostics. Mailpit defaults to localhost:18025. All 39 public Identity/health contracts remain represented. Gateway-only probes do not expose Identity health. Browser OAuth callbacks must use port 8080. Gateway limits and Identity-specific limits both apply; 429 carries Retry-After, unavailable authorization/Redis fails closed with 503. The optional gateway quota test consumes quota and is excluded by default. Keep Postman cookie jar enabled: refresh/logout/exchange send Origin, JSON, X-OpsPilot-CSRF:1 and matching HttpOnly cookies; never paste service credentials into this collection."
   },
   "auth": {
     "type": "bearer",
@@ -17,7 +17,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:8081",
+      "value": "http://localhost:8080",
       "type": "string"
     },
     {
@@ -27,7 +27,7 @@
     },
     {
       "key": "mailpitUrl",
-      "value": "http://localhost:8025",
+      "value": "http://localhost:18025",
       "type": "string"
     },
     {
@@ -218,6 +218,16 @@
     {
       "key": "connectedAccountId",
       "value": "",
+      "type": "string"
+    },
+    {
+      "key": "directIdentityUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "runGatewayRateTests",
+      "value": "false",
       "type": "string"
     }
   ],
@@ -2589,7 +2599,7 @@
     },
     {
       "name": "Google and GitHub OAuth — browser/manual opt-in",
-      "description": "Enable a provider in the backend and set runOAuth=true only for individual manual requests. This folder is NOT an automatic Postman-only login sequence. Google/GitHub authentication requires browser interaction. Initiate and complete provider callbacks in the SAME browser. The callback redirects only to the fixed frontend URL with #code=<single-use exchange code>; never JWTs or refresh tokens.\n\nGoogle callback: http://localhost:8081/api/v1/auth/oauth/google/callback. GitHub callback: http://localhost:8081/api/v1/auth/oauth/github/callback. Set oauthProvider to google or github; backend credentials stay in server environment, not this collection.\n\nBrowser binding: Postman and the browser do not share HttpOnly cookies. Preferred local test: use the existing frontend dev origin localhost:3000 and navigate the browser to the backend authorize URL, complete consent, then POST exchange from that same browser with credentials:include, JSON and X-OpsPilot-CSRF:1 (Origin is automatic). No OAuth frontend screen is implemented. A served 404 page at the trusted frontend origin can still run a DevTools fetch. If using Postman for exchange, manually transfer the local browser's opspilot_oauth_browser cookie into Postman's localhost cookie jar using DevTools/Application. Do this only for local testing; never export/share cookies. Starting in Postman then opening its URL in another browser without transferring the binding cookie intentionally fails.\n\nFor ordinary browser flow do NOT replay Callback after the provider already invoked it. Copy only the 43-character exchange code from the final frontend fragment into oauthExchangeCode, then redeem once with the same binding cookie. Callback request below represents the endpoint only when controlling the original callback delivery yourself. State, PKCE and nonce cannot be invented for manual tests.\n\nLinking: log in to the existing OpsPilot account first. Obtain a new proof via password reauthentication OR fresh authentication with an already-linked OAuth provider. Use reauthenticationToken once at Link, navigate its authorizationUrl in the same bound browser, and redeem the resulting exchange code. Email matches never auto-link. Provider reauthentication exchange returns a proof, linking exchange returns account metadata, login exchange returns JWT and HttpOnly cookie. GET Accounts captures connectedAccountId. Unlink requires fresh proof plus runDestructive=true and revokes all sessions. The last usable authentication method cannot be removed. Disabled providers return 404 and need no credentials at startup.",
+      "description": "Enable a provider in the backend and set runOAuth=true only for individual manual requests. This folder is NOT an automatic Postman-only login sequence. Google/GitHub authentication requires browser interaction. Initiate and complete provider callbacks in the SAME browser. The callback redirects only to the fixed frontend URL with #code=<single-use exchange code>; never JWTs or refresh tokens.\n\nGoogle callback: http://localhost:8080/api/v1/auth/oauth/google/callback. GitHub callback: http://localhost:8080/api/v1/auth/oauth/github/callback. Set oauthProvider to google or github; backend credentials stay in server environment, not this collection.\n\nBrowser binding: Postman and the browser do not share HttpOnly cookies. Preferred local test: use the existing frontend dev origin localhost:3000 and navigate the browser to the backend authorize URL, complete consent, then POST exchange from that same browser with credentials:include, JSON and X-OpsPilot-CSRF:1 (Origin is automatic). No OAuth frontend screen is implemented. A served 404 page at the trusted frontend origin can still run a DevTools fetch. If using Postman for exchange, manually transfer the local browser's opspilot_oauth_browser cookie into Postman's localhost cookie jar using DevTools/Application. Do this only for local testing; never export/share cookies. Starting in Postman then opening its URL in another browser without transferring the binding cookie intentionally fails.\n\nFor ordinary browser flow do NOT replay Callback after the provider already invoked it. Copy only the 43-character exchange code from the final frontend fragment into oauthExchangeCode, then redeem once with the same binding cookie. Callback request below represents the endpoint only when controlling the original callback delivery yourself. State, PKCE and nonce cannot be invented for manual tests.\n\nLinking: log in to the existing OpsPilot account first. Obtain a new proof via password reauthentication OR fresh authentication with an already-linked OAuth provider. Use reauthenticationToken once at Link, navigate its authorizationUrl in the same bound browser, and redeem the resulting exchange code. Email matches never auto-link. Provider reauthentication exchange returns a proof, linking exchange returns account metadata, login exchange returns JWT and HttpOnly cookie. GET Accounts captures connectedAccountId. Unlink requires fresh proof plus runDestructive=true and revokes all sessions. The last usable authentication method cannot be removed. Disabled providers return 404 and need no credentials at startup.",
       "item": [
         {
           "name": "[OAUTH] Browser authorization start",
@@ -2877,6 +2887,383 @@
                 "exec": [
                   "pm.test('Expected HTTP 204',()=>pm.response.to.have.status(204));",
                   "pm.test('No authentication caching',()=>pm.expect(pm.response.headers.get('Cache-Control')||'').to.include('no-store'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Gateway Security and Limits",
+      "description": "Safe individual checks through port 8080. The private Identity validation API is deliberately excluded. Identity diagnostics use directIdentityUrl only on a trusted local machine. Public limits count all requests; limits may require waiting one minute before retrying. Existing destructive/reuse requests remain guarded in their original folders.",
+      "item": [
+        {
+          "name": "Gateway health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Gateway readiness is distinct from Identity health. No service credentials are needed.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('Correlation ID',()=>pm.expect(pm.response.headers.get('X-Correlation-ID')).to.match(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Direct Identity local health diagnostic",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{directIdentityUrl}}/actuator/health",
+            "description": "Explicit local diagnostic only; downstream services must be private in production.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Allowed credentialed preflight",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "GET"
+              },
+              {
+                "key": "Access-Control-Request-Headers",
+                "value": "authorization,x-opspilot-csrf,x-correlation-id"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/organizations",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));",
+                  "pm.test('Exact CORS origin',()=>pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.equal(pm.collectionVariables.get('frontendOrigin')));",
+                  "pm.test('Credentials allowed',()=>pm.expect(pm.response.headers.get('Access-Control-Allow-Credentials')).to.equal('true'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Untrusted Origin rejected",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://untrusted.example.test"
+              }
+            ],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Gateway rejects non-allowlisted Origins before routing.",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403',()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown route denied",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/not-implemented",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403',()=>pm.response.to.have.status(403));",
+                  "pm.test('ProblemDetail',()=>pm.expect(pm.response.json().status).to.equal(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sensitive Actuator denied",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/actuator/env",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403',()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing Bearer rejected",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401',()=>pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed Bearer rejected",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer malformed"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 401',()=>pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cookie refresh without CSRF rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{frontendOrigin}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/refresh",
+            "description": "No refresh is consumed; gateway blocks the missing X-OpsPilot-CSRF header.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 403',()=>pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid correlation ID rejected",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "invalid correlation id"
+              }
+            ],
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 400',()=>pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Protected request with client metadata spoofing",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-ID",
+                "value": "00000000-0000-0000-0000-000000000001"
+              },
+              {
+                "key": "X-Role",
+                "value": "OWNER"
+              },
+              {
+                "key": "X-Forwarded-For",
+                "value": "192.0.2.99"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/sessions",
+            "description": "Requires a current accessToken. Gateway strips these spoofed headers; only the validated JWT and live Identity checks authorize the request. Automated tests verify the forwarded headers.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 200',()=>pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[GATEWAY RATE] Public distributed limit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "description": "Opt-in only: set runGatewayRateTests=true and run individually. Seeds 61 invalid requests (default quota 60/min/IP); consumes the local IP quota. Wait for Retry-After before other auth requests. For custom quotas use an external load harness.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.collectionVariables.get('runGatewayRateTests')!=='true')pm.execution.skipRequest();",
+                  "else { const url=pm.variables.replaceIn('{{baseUrl}}/api/v1/auth/login'); for(let i=0;i<61;i++){await pm.sendRequest({url,method:'POST',header:{'Content-Type':'application/json'},body:{mode:'raw',raw:'{}'}});} }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected HTTP 429',()=>pm.response.to.have.status(429));",
+                  "pm.test('Retry-After',()=>pm.expect(Number(pm.response.headers.get('Retry-After'))).to.be.above(0));"
                 ]
               }
             }

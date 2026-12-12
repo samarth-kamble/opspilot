@@ -52,6 +52,7 @@ class OAuthIntegrationTests extends PostgresIntegrationTest {
     @DynamicPropertySource static void oauthProperties(DynamicPropertyRegistry registry){
         for(String p:List.of("google","github")){
             registry.add("identity.oauth.providers."+p+".enabled",()->true);
+            registry.add("identity.oauth.providers."+p+".callback-url",()->"http://localhost:8081/api/v1/auth/oauth/"+p+"/callback");
             registry.add("identity.oauth.providers."+p+".client-id",()->"mock-"+p);
             registry.add("identity.oauth.providers."+p+".client-secret",()->"synthetic-test-secret");
             registry.add("identity.oauth.providers."+p+".authorization-uri",()->base()+"/authorize/"+p);
