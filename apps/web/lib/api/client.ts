@@ -1,44 +1,62 @@
 import { type InternalAxiosRequestConfig } from "axios";
 import { createGatewayClient } from "./http";
-import { ApiError, toApiError } from "./errors";
+import { ApiError, SessionScopeError, toApiError } from "./errors";
 import { authScope, useAuthStore } from "@/stores/auth-store";
 import { getSessionManager } from "@/lib/auth/session";
 
 type RetryConfig = InternalAxiosRequestConfig & {
   authRetried?: boolean;
   authScopeKey?: string;
+  authContextVersion?: number;
 };
 
+let contextVersion = 0;
+useAuthStore.subscribe((state, previous) => {
+  if (authScope(state) !== authScope(previous)) contextVersion++;
+});
+
+function isStale(request: RetryConfig) {
+  return request.authContextVersion !== undefined && request.authContextVersion !== contextVersion;
+}
 
 export const api = createGatewayClient();
 api.interceptors.request.use(async (config) => {
   const request = config as RetryConfig;
   const before = useAuthStore.getState();
   const originalScope = authScope(before);
+  const originalVersion = contextVersion;
+  if (isStale(request)) throw new SessionScopeError();
   const token = await getSessionManager().token();
   const currentScope = authScope(useAuthStore.getState());
   if (
-    (before.user && originalScope !== currentScope) ||
+    (before.user && (originalScope !== currentScope || originalVersion !== contextVersion)) ||
+    isStale(request) ||
     (request.authScopeKey && request.authScopeKey !== currentScope)
   ) {
-    throw new ApiError(
-      "Your account or organization changed. Please try the action again.",
-      409,
-    );
+    throw new SessionScopeError();
   }
   request.authScopeKey = currentScope;
+  request.authContextVersion = contextVersion;
   request.headers.set("Authorization", `Bearer ${token}`);
   return request;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (isStale(response.config as RetryConfig)) throw new SessionScopeError();
+    return response;
+  },
   async (error) => {
-    const problem = toApiError(error);
     const config = error?.config as RetryConfig | undefined;
+    if (config && isStale(config)) throw new SessionScopeError();
+    const problem = toApiError(error);
     if (problem.status !== 401 || !config) throw problem;
+    const current = useAuthStore.getState();
+    if (config.authScopeKey && config.authScopeKey !== authScope(current)) throw new SessionScopeError();
     if (config.authRetried) {
-      getSessionManager().invalidate();
+      if (config.headers.get("Authorization") === `Bearer ${current.accessToken}`) {
+        getSessionManager().invalidate();
+      }
       throw problem;
     }
     config.authRetried = true;

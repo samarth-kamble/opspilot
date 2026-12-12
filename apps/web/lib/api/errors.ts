@@ -7,6 +7,12 @@ export class ApiError extends Error {
   }
 }
 
+export class SessionScopeError extends ApiError {
+  constructor() {
+    super("Your account or workspace changed. Please try again.", 409);
+  }
+}
+
 /** Keep response bodies, request configs and credentials out of application errors. */
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

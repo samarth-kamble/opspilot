@@ -9,23 +9,29 @@ import { toApiError } from '@/lib/api/errors';
 import * as auth from '@/features/auth/api/auth-api';
 import { loginSchema, registerSchema, newPasswordSchema } from '@/features/auth/schemas/auth';
 import { createFragmentStore } from '@/lib/auth/fragment';
-import { safeDestination } from '@/lib/auth/navigation';
+import { afterSignIn, safeDestination } from '@/lib/auth/navigation';
+import { clearPendingInvitation, getPendingInvitation, savePendingInvitation } from '@/lib/auth/pending-invitation';
+import { activateOrganization, createOrganization, listOrganizations } from '@/features/organizations/api/organizations';
+import { acceptInvitation, rejectInvitation } from '@/features/invitations/api/invitations';
 
 const values = new Map(); const events = new EventTarget();
+const tabValues = new Map();
 globalThis.window = { localStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)},
+  location:{search:''},sessionStorage:{getItem:key=>tabValues.get(key)??null,setItem:(key,value)=>tabValues.set(key,value),removeItem:key=>tabValues.delete(key)},
   addEventListener:events.addEventListener.bind(events),removeEventListener:events.removeEventListener.bind(events) };
 let queue = Promise.resolve();
 Object.defineProperty(globalThis, 'navigator', { configurable:true,value:{locks:{request:(_name,_options,run)=>{const task=queue.then(run,run);queue=task.catch(()=>{});return task;}}} });
 let version=0;
 const user={id:crypto.randomUUID(),name:'Person',email:'person@example.test',emailVerified:false};
-function body(lifetime=900){return {user,tokenType:'Bearer',expiresIn:lifetime,accessToken:[Buffer.from('{}').toString('base64url'),Buffer.from(JSON.stringify({sub:user.id,exp:Math.floor(Date.now()/1000)+lifetime,jti:String(++version)})).toString('base64url'),'synthetic'].join('.')};}
+const sid = crypto.randomUUID();
+function body(lifetime=900, claims={}){return {user,tokenType:'Bearer',expiresIn:lifetime,accessToken:[Buffer.from('{}').toString('base64url'),Buffer.from(JSON.stringify({sub:user.id,sid,exp:Math.floor(Date.now()/1000)+lifetime,jti:String(++version),...claims})).toString('base64url'),'synthetic'].join('.')};}
 let respond = () => ({status:204,data:undefined});
 const requests=[];
 async function adapter(config){
   assert.equal(config.withCredentials,true);assert(!config.headers.has('Origin'));assert(!config.headers.has('Cookie'));
   assert(config.headers.get('X-Correlation-ID'));
   requests.push({url:config.url,method:config.method,authorization:config.headers.get('Authorization'),csrf:config.headers.get('X-OpsPilot-CSRF'),body:config.data?JSON.parse(config.data):undefined});
-  const result=respond(config,requests.at(-1));
+  const result=await respond(config,requests.at(-1));
   const response={...result,headers:result.headers||{},config,statusText:'fixture'};
   if(result.status>=400)throw new AxiosError('fixture','ERR_BAD_RESPONSE',config,{},response);
   return response;
@@ -119,8 +125,70 @@ test('invalid and cancelled callback fragments never yield exchange values',()=>
   }
 });
 test('safe return destinations reject open redirects and non-existent screens',()=>{
-  for(const path of ['https://evil.example','//evil.example','/\\evil.example','/workspace','/login/../register','/oauth/callback'])assert.equal(safeDestination(path),'/login');
+  for(const path of ['https://evil.example','//evil.example','/\\evil.example','/workspace/settings','/login/../register','/oauth/callback'])assert.equal(safeDestination(path),'/login');
   assert.equal(safeDestination('/verify-email?next=ignored#code=not-forwarded'),'/verify-email');
+});
+
+test('workspace creation, list and activation use the Gateway contracts', async () => {
+  await signedIn();
+  const organization = { id:crypto.randomUUID(), name:'Platform', slug:'platform', logo:null, role:'OWNER' };
+  setup((_config, request) => request.url.endsWith('/activate')
+    ? { status:200, data:body(900,{org_id:organization.id,role:organization.role}) }
+    : request.method === 'get' ? { status:200, data:[organization] } : { status:201, data:organization });
+  assert.deepEqual(await createOrganization({name:organization.name,slug:organization.slug}), organization);
+  assert.deepEqual(await listOrganizations(), [organization]);
+  await activateOrganization(organization.id);
+  assert.deepEqual(useAuthStore.getState().organization,{id:organization.id,role:organization.role});
+  assert.deepEqual(requests[0].body,{name:organization.name,slug:organization.slug});
+  assert.equal(requests[2].url,`/api/v1/organizations/${organization.id}/activate`);
+  assert.equal(requests[2].body,undefined);
+  assert(requests.every((request)=>request.authorization?.startsWith('Bearer ')));
+});
+
+test('a protected response from an earlier workspace visit is discarded even after switching back', async () => {
+  await signedIn();
+  const first = crypto.randomUUID(), second = crypto.randomUUID();
+  let openRequest, finishRequest;
+  const started = new Promise((resolve) => { openRequest = resolve; });
+  const pending = new Promise((resolve) => { finishRequest = resolve; });
+  setup((config) => {
+    if (config.method === 'get') { openRequest(); return pending; }
+    const id = config.url.split('/').at(-2);
+    return {status:200,data:body(900,{org_id:id,role:'OWNER'})};
+  });
+  await activateOrganization(first);
+  const outdated = assert.rejects(listOrganizations(), {status:409});
+  await started;
+  await activateOrganization(second);
+  await activateOrganization(first);
+  finishRequest({status:200,data:[]});
+  await outdated;
+});
+
+test('invitation responses send a token only in the authenticated request body', async () => {
+  await signedIn();
+  const accepted = { organizationId:crypto.randomUUID(), membershipId:crypto.randomUUID(), role:'ENGINEER' };
+  const token = 'v'.repeat(43);
+  setup((_config, request) => request.url.endsWith('/accept') ? {status:200,data:accepted} : {status:204});
+  assert.deepEqual(await acceptInvitation(token),accepted);
+  await rejectInvitation(token);
+  assert.deepEqual(requests.map(({url,body})=>({url,body})), [
+    {url:'/api/v1/invitations/accept',body:{token}},
+    {url:'/api/v1/invitations/reject',body:{token}},
+  ]);
+  assert(requests.every((request)=>request.authorization));
+});
+
+test('pending invitations restore only the clean path and remain out of localStorage', () => {
+  const token = 'q'.repeat(43);
+  savePendingInvitation(token);
+  assert.equal(getPendingInvitation(),token);
+  assert.equal(afterSignIn(),'/invitations/accept');
+  assert.equal(safeDestination('/invitations/accept?token=secret#token=secret'),'/invitations/accept');
+  assert(![...values.values()].some((entry)=>entry.includes(token)));
+  clearPendingInvitation();
+  assert.equal(tabValues.size,0);
+  assert.equal(afterSignIn(),'/login');
 });
 
 test('fragment removal failure never exposes a value for exchange',()=>{

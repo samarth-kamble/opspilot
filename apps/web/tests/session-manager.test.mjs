@@ -75,6 +75,70 @@ test('a rejected cookie during bootstrap leaves all tabs signed out without retr
   env.close();
 });
 
+test('activation publishes the new tenant across tabs without rotating cookies', async () => {
+  const userId = crypto.randomUUID(), sid = crypto.randomUUID(), organization = crypto.randomUUID();
+  let rotations = 0;
+  const env = environment({
+    refresh: async () => { rotations++; return response(userId,{sid}); },
+    logout: noLogout,
+  });
+  const first = env.tab(), second = env.tab();
+  await first.manager.restore();
+  await second.manager.restore();
+  await first.manager.activateOrganization(organization, async () => response(userId,{sid,org_id:organization,role:'OWNER'}));
+  await delay(5);
+  for (const {store} of [first,second]) {
+    assert.deepEqual(store.getState().organization,{id:organization,role:'OWNER'});
+  }
+  assert.equal(rotations,1);
+  env.close();
+});
+
+test('ambiguous activation reconciles with refresh without replaying activation', async () => {
+  const userId = crypto.randomUUID(), sid = crypto.randomUUID(), organization = crypto.randomUUID();
+  let activationCalls = 0, rotations = 0;
+  const env = environment({
+    refresh: async () => {
+      rotations++;
+      return response(userId, activationCalls ? {sid,org_id:organization,role:'OWNER'} : {sid});
+    },
+    logout: noLogout,
+  });
+  const {manager,store} = env.tab();
+  await manager.restore();
+  await assert.rejects(manager.activateOrganization(organization, async () => {
+    activationCalls++;
+    throw new ApiError('Connection lost');
+  }));
+  assert.equal(activationCalls,1);
+  assert.equal(rotations,2);
+  assert.deepEqual(store.getState().organization,{id:organization,role:'OWNER'});
+  env.close();
+});
+
+test('logout supersedes an activation response already on its way back', async () => {
+  const userId = crypto.randomUUID(), sid = crypto.randomUUID(), organization = crypto.randomUUID();
+  const env = environment({ refresh: async () => response(userId,{sid}), logout:noLogout });
+  const {manager,store} = env.tab();
+  await manager.restore();
+  let started, resume;
+  const reachedServer = new Promise((resolve) => { started = resolve; });
+  const responsePending = new Promise((resolve) => { resume = resolve; });
+  const activation = manager.activateOrganization(organization, async () => {
+    started();
+    await responsePending;
+    return response(userId,{sid,org_id:organization,role:'OWNER'});
+  });
+  await reachedServer;
+  const logout = manager.logout();
+  resume();
+  await assert.rejects(activation,{status:409});
+  await logout;
+  assert.equal(store.getState().status,'anonymous');
+  assert.equal(store.getState().organization,null);
+  env.close();
+});
+
 test('temporary bootstrap failure stays distinct from sign-out and is not retried', async () => {
   let calls = 0;
   const env = environment({

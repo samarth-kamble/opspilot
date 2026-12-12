@@ -920,3 +920,22 @@ unavailable, so live backend integration, real provider consent, browser cookie
 behavior and email delivery were not verified. Existing ESLint plugin peer-range
 warnings remain; existing dependency versions were preserved. No backend files
 were changed. Git whitespace and change-scope checks passed.
+
+## Organization onboarding (OP-05.8.4)
+
+The onboarding routes use authenticated Gateway calls for workspace creation,
+listing, activation and invitation responses. Resume an active workspace only
+when the member list confirms its ID and role. `/workspace` is a minimal
+continuation with a workspace switch and logout. The dashboard remains planned.
+
+Serialize activation with refresh and logout across tabs. Validate the replacement
+token's subject, session family and requested organization, then publish it in
+memory. Cancel workspace queries before a switch and discard older responses
+using the account/tenant context version. An ambiguous activation can be reconciled
+through refresh. Never automatically replay the activation or resubmit a successful
+workspace creation when only activation failed.
+
+Pending invitation tokens use bounded tab-local session storage only to preserve
+the flow across OAuth and verification. See DESIGN.md for capture, expiry and
+clearing rules. Access/refresh tokens and verification/reset/OAuth exchange values
+follow their existing rules.

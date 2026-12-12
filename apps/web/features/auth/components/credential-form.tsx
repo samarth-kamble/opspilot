@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PasswordInput } from "@/components/shared/password-input";
@@ -9,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toApiError } from "@/lib/api/errors";
-import { afterSignIn } from "@/lib/auth/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { credentialSchema, type CredentialValues, type FormKind } from "../schemas/auth";
 import { useLogin, useRegistration, useForgotPassword, usePasswordReset } from "../hooks/use-auth-mutations";
@@ -42,7 +42,6 @@ export function CredentialForm({ kind, resetToken, onComplete, onInvalidLink }: 
     try {
       if (kind === 'login') {
         await login.mutateAsync({ email: values.email, password: values.password }); resetForm();
-        router.replace(afterSignIn());
       } else if (kind === 'register') {
         await registration.mutateAsync({ name: values.name, email: values.email, password: values.password }); resetForm();
         if (navigate) navigate('/verify-email'); else router.push('/verify-email');
@@ -50,7 +49,10 @@ export function CredentialForm({ kind, resetToken, onComplete, onInvalidLink }: 
         await forgot.mutateAsync({ email: values.email }); resetForm(); setCompleted(true);
       } else {
         if (!resetToken) throw new Error('Missing reset link');
-        await reset.mutateAsync({ token: resetToken, newPassword: values.newPassword }); resetForm(); onComplete?.();
+        await reset.mutateAsync({ token: resetToken, newPassword: values.newPassword });
+        toast.success("Password updated.", { id: "password-updated" });
+        resetForm();
+        onComplete?.();
       }
     } catch (failure) {
       const problem = toApiError(failure);

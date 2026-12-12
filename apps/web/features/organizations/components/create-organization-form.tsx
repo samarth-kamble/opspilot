@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Building2, Link2 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
@@ -10,6 +12,9 @@ import { OnboardingPanel } from "@/components/layouts/onboarding-panel";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SessionScopeError, toApiError } from "@/lib/api/errors";
+import { useAuthStore } from "@/stores/auth-store";
+import { useActivateOrganization, useCreateOrganization } from "../hooks/use-organizations";
 import {
   createOrganizationSchema,
   slugFromName,
@@ -20,12 +25,21 @@ const workspaceInput =
   "h-11 rounded-md border-muted-foreground/85 bg-background! aria-invalid:ring-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card aria-invalid:focus-visible:ring-2 aria-invalid:focus-visible:ring-destructive";
 
 export function CreateOrganizationForm() {
+  const router = useRouter();
+  const create = useCreateOrganization();
+  const activate = useActivateOrganization();
+  const inFlight = useRef(false);
+  const savedId = useRef<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const editedSlug = useRef(false);
   const {
     control,
     register,
     setValue,
-    formState: { errors },
+    setError,
+    handleSubmit,
+    formState: { errors, isSubmitting },
   } = useForm<Values>({
     resolver: zodResolver(createOrganizationSchema),
     defaultValues: { name: "", slug: "" },
@@ -36,6 +50,39 @@ export function CreateOrganizationForm() {
   const [draftName, draftSlug] = useWatch({ control, name: ["name", "slug"] });
   const previewName = draftName.trim();
   const previewSlug = draftSlug.trim().toLowerCase();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setFailure(null);
+    const userId = useAuthStore.getState().user?.id;
+    try {
+      await handleSubmit(async (values) => {
+        try {
+          if (!savedId.current) {
+            const organization = await create.mutateAsync(values);
+            savedId.current = organization.id;
+            setSaved(true);
+            toast.success("Workspace created.", { id: `workspace-created-${organization.id}` });
+          }
+          if (useAuthStore.getState().user?.id !== userId) return;
+          await activate.mutateAsync(savedId.current);
+          const state = useAuthStore.getState();
+          if (state.user?.id === userId && state.organization?.id === savedId.current) router.replace("/workspace");
+        } catch (error) {
+          const problem = toApiError(error);
+          if (!savedId.current && problem.status === 409 && !(problem instanceof SessionScopeError)) {
+            setError("slug", { message: "This workspace slug is already in use." }, { shouldFocus: true });
+          } else {
+            setFailure(savedId.current ? "Workspace created. Couldn’t open it. Try again." : problem.message);
+          }
+        }
+      })(event);
+    } finally {
+      inFlight.current = false;
+    }
+  }
 
   return (
     <OnboardingPanel className="max-w-4xl" aria-labelledby="create-workspace">
@@ -87,7 +134,8 @@ export function CreateOrganizationForm() {
         <form
           className="min-w-0 space-y-5 border-t border-border pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-8"
           noValidate
-          onSubmit={(event) => event.preventDefault()}
+          onSubmit={submit}
+          aria-busy={isSubmitting}
         >
           <Field data-invalid={!!errors.name}>
             <FieldLabel htmlFor="workspace-name">Workspace Name</FieldLabel>
@@ -96,6 +144,7 @@ export function CreateOrganizationForm() {
               id="workspace-name"
               autoComplete="organization"
               required
+              readOnly={saved}
               className={workspaceInput}
               aria-invalid={!!errors.name}
               placeholder="My Workspace"
@@ -133,6 +182,7 @@ export function CreateOrganizationForm() {
                 autoCapitalize="none"
                 spellCheck={false}
                 required
+                readOnly={saved}
                 className={`${workspaceInput} pl-9 font-mono`}
                 aria-invalid={!!errors.slug}
                 aria-describedby={
@@ -161,18 +211,12 @@ export function CreateOrganizationForm() {
             <Button
               type="submit"
               className="h-10 w-full"
-              aria-describedby="workspace-availability"
-              disabled
+              disabled={isSubmitting}
             >
-              Create workspace
+              {isSubmitting ? (saved ? "Opening workspace…" : "Creating workspace…") : saved ? "Open workspace" : "Create workspace"}
               <ArrowRight aria-hidden="true" />
             </Button>
-            <p
-              id="workspace-availability"
-              className="text-center text-xs leading-5 text-muted-foreground"
-            >
-              Workspace creation is not available yet.
-            </p>
+            {failure && <p role="alert" className="text-sm text-critical">{failure}</p>}
           </div>
         </form>
       </div>

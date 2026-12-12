@@ -1,6 +1,9 @@
 "use client";
 
 import { ApiError } from "@/lib/api/errors";
+import { getPendingInvitation, invitationPath } from "@/lib/auth/pending-invitation";
+import { getSessionManager } from "@/lib/auth/session";
+import { useAuthStore } from "@/stores/auth-store";
 import { useEffect, useRef, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,13 +26,26 @@ export function VerificationScreen() {
   useEffect(() => {
     if (link.status === 'ready' && !started.current) {
       started.current = true;
-      verify({ token: link.value }, { onSettled: clear });
+      verify({ token: link.value }, {
+        onSuccess: async () => {
+          const manager = getSessionManager();
+          try {
+            await manager.restore();
+            const state = useAuthStore.getState();
+            if (state.status === "authenticated" && state.accessToken && !state.user?.emailVerified) {
+              await manager.refresh(state.accessToken);
+            }
+          } catch { /* Verification succeeded. Sign-in can recover the session. */ }
+        },
+        onSettled: clear,
+      });
     }
   }, [link, verify, clear]);
   const checking = link.status === 'loading' || verification.isPending;
   const invalid = link.status === 'invalid' || (verification.error instanceof ApiError && verification.error.status === 400);
   const unavailable = !!verification.error && !invalid;
   const verified = verification.isSuccess;
+  const returnToInvitation = verified && !!getPendingInvitation();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (resending.current) return;
@@ -39,8 +55,8 @@ export function VerificationScreen() {
     })(event); } finally { resending.current = false; }
   }
   return <AuthScreen title={verification.isPending ? 'Verifying your email' : verified ? 'Email verified' : invalid ? 'This link cannot be used' : unavailable ? 'Unable to verify your email' : 'Check your inbox'}
-    description={verified ? 'You can now log in.' : invalid ? 'Request a new verification link below.' : checking ? undefined : 'Use the verification link in your email to confirm your address.'}
-    icon={verified ? 'success' : invalid ? 'error' : 'mail'} footer={<AuthLink href="/login" className="font-medium text-primary underline-offset-4 hover:underline">Back to log in</AuthLink>}>
+    description={verified ? undefined : invalid ? 'Request a new verification link below.' : checking ? undefined : 'Use the verification link in your email to confirm your address.'}
+    icon={verified ? 'success' : invalid ? 'error' : 'mail'} footer={<AuthLink href={returnToInvitation ? invitationPath : "/login"} className="font-medium text-primary underline-offset-4 hover:underline">{returnToInvitation ? "Return to invitation" : "Back to log in"}</AuthLink>}>
     {checking && <p role="status" className="text-center text-sm text-muted-foreground">Please wait…</p>}
     {verification.error && <AuthMessage error>{verification.error.message}</AuthMessage>}
     {!verified && !checking && <form onSubmit={submit} noValidate className="space-y-4" aria-label="Resend verification link" aria-busy={isSubmitting}>

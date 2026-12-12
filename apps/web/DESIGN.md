@@ -5,7 +5,8 @@
 OP-05.8.1 establishes tokens, Geist typography and light/dark/system theming.
 OP-05.8.2 introduces the six authentication screens and shared shell; OP-05.8.3
 connects them to Gateway authentication. The existing root starter stays unchanged.
-Organization onboarding, workspace screens, data tables and notifications remain
+OP-05.8.4 connects organization onboarding and invitations. The workspace continuation
+shows the selected workspace while the dashboard and data tables remain
 planned. Use the existing green owl identity from OpsPilot Architecture Overview.png,
 rendered by OwlMark between Ops and Pilot; do not substitute generic icons.
 
@@ -185,9 +186,24 @@ this document, accessibility requirements or the requested scope.
 | Vitest + Playwright | Focused unit/component checks and browser workflows |
 
 Axios, TanStack Query, Zustand, React Hook Form, Zod and the Zod resolver are
-integrated in OP-05.8.3. Table, Sonner, Vitest and Playwright remain planned; do
+integrated in OP-05.8.3. Table, Vitest and Playwright remain planned; do
 not install them until needed. Focused auth tests currently use Node’s built-in
 runner and the installed TypeScript compiler, with no additional test framework.
+
+## Notifications
+
+- Mount one shadcn Sonner toaster in the application providers. Use bottom-right
+  positioning, the active theme’s semantic popover colors, the 8px radius token
+  and four seconds for confirmations.
+- Confirm meaningful actions after the API succeeds. Show one confirmation per
+  action. Guard duplicate submissions and use stable toast IDs without secrets.
+  After a workspace has been created, retrying activation must not repeat the
+  creation notification.
+- Keep form validation, sign-in failures and other actionable errors inline.
+  Sign-in, logout, workspace switching, session restoration and background token
+  refresh run without toasts.
+- Use concise, natural messages with no emoji, jargon, unnecessary descriptions
+  or sensitive data.
 
 All backend traffic must use API Gateway, locally `http://localhost:8080`, including
 OAuth browser navigation. Do not call Identity :8081 or other microservices from
@@ -293,13 +309,25 @@ unsupported/restricted browsers. Do not weaken backend security or add a race-pr
 storage lock/timeout takeover. Authentication never depends on an unsigned tenant
 or role value from the client.
 
-Successful login/OAuth continues to the existing `/login` authenticated state,
-with the account email and logout. No workspace/onboarding screen is fabricated.
-Allowlisted internal return targets are `/login` and `/verify-email`; reject
-external, protocol-relative and unimplemented targets. Discard queries/fragments
-because the current destinations require none; never save link secrets as return paths. Registration goes to the
-verification screen without automatically authenticating. Password reset does not
-log the user in and clears local authentication state.
+Successful sign-in and restoration check the member's workspace list. Route to
+creation, selection or the minimal workspace continuation. Resume a pending
+invitation when returning from sign-in or verification. Keep return destinations
+on an explicit allowlist and discard their queries and fragments. Registration
+continues to verification without signing in. Password reset clears local auth.
+
+Workspace activation uses the shared session lock and replaces the in-memory
+access token only after validating the response for the same user, session family
+and requested workspace. Broadcast the new session to peers. Abort previous
+queries and discard responses from an older account or workspace context. If
+creation succeeds and activation fails, the form retries only activation.
+
+Capture invitation tokens from the email fragment and remove the fragment using
+the existing link handler. The single-use invitation token may stay in this tab's
+session storage for up to 30 minutes so it survives an OAuth redirect. Other link
+codes and all authentication tokens retain their existing storage rules. Clear
+the pending invitation on completion, terminal failure or logout. If tab storage
+is blocked, keep it in memory during client navigation and reopen the email link
+after a full reload.
 
 ## Permanent authentication copy rules
 

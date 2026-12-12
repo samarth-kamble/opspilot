@@ -1,6 +1,7 @@
 import { apiConfig } from "@/config/api";
 import { publicApi, cookieHeaders } from "@/lib/api/http";
 import { useAuthStore } from "@/stores/auth-store";
+import { clearPendingInvitation } from "./pending-invitation";
 import {
   SessionManager,
   LOCK_NAME,
@@ -57,6 +58,7 @@ export function getSessionManager(): SessionManager {
           )
         ).data,
       logout: async () => {
+        clearPendingInvitation();
         await publicApi.post(
           "/api/v1/auth/logout",
           {},

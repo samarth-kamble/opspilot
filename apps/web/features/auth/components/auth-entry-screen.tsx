@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
+import { afterSignIn } from "@/lib/auth/navigation";
+import { useOrganizations } from "@/features/organizations/hooks/use-organizations";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "../hooks/use-auth-mutations";
 import { AuthMessage } from "./auth-message";
@@ -13,20 +16,38 @@ import { CredentialForm } from "./credential-form";
 export function AuthEntryScreen({ kind }: { kind: "login" | "register" }) {
   const status = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
+  const active = useAuthStore((state) => state.organization);
+  const router = useRouter();
+  const organizations = useOrganizations();
   const logout = useLogout();
   const { error: logoutError, reset: resetLogout } = logout;
   useEffect(() => {
     if (status === "authenticated" && logoutError) resetLogout();
   }, [status, logoutError, resetLogout]);
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    const next = afterSignIn();
+    if (next !== "/login") {
+      router.replace(next);
+    } else if (organizations.data) {
+      const current = organizations.data.some(({ id, role }) => id === active?.id && role === active.role);
+      router.replace(current ? "/workspace" : organizations.data.length ? "/organizations" : "/onboarding");
+    }
+  }, [status, active, organizations.data, router]);
   if (status === "authenticated" && user)
     return (
       <AuthScreen title="You’re signed in" icon="success">
         <p className="text-center text-sm text-muted-foreground">
           {user.email}
         </p>
-        <p className="text-center text-sm leading-6 text-muted-foreground">
-          Your account is ready. Workspace setup isn’t available yet.
-        </p>
+        {organizations.isError ? (
+          <>
+            <AuthMessage error>Couldn’t load your workspaces.</AuthMessage>
+            <Button type="button" className="w-full" onClick={() => void organizations.refetch()}>Try again</Button>
+          </>
+        ) : (
+          <p role="status" className="text-center text-sm text-muted-foreground">Opening workspaces…</p>
+        )}
         <Button
           type="button"
           variant="outline"

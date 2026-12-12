@@ -1,4 +1,6 @@
-const destinations = new Set(["/login", "/verify-email"]);
+import { getPendingInvitation, invitationPath } from "./pending-invitation";
+
+const destinations = new Set(["/login", "/verify-email", "/onboarding", "/organizations", "/workspace", invitationPath]);
 const RETURN_KEY = "opspilot.oauth.return";
 export function safeDestination(raw: string | null | undefined): string {
   if (
@@ -15,13 +17,14 @@ export function safeDestination(raw: string | null | undefined): string {
       !destinations.has(url.pathname)
     )
       return "/login";
-    // Neither current destination requires query parameters; never retain link secrets.
+    // Only the path is allowed; never retain link secrets.
     return url.pathname;
   } catch {
     return "/login";
   }
 }
 export function afterSignIn() {
+  if (getPendingInvitation()) return invitationPath;
   return safeDestination(
     new URLSearchParams(window.location.search).get("next"),
   );
@@ -37,8 +40,8 @@ export function takeDestination() {
   try {
     const destination = safeDestination(sessionStorage.getItem(RETURN_KEY));
     sessionStorage.removeItem(RETURN_KEY);
-    return destination;
+    return getPendingInvitation() ? invitationPath : destination;
   } catch {
-    return "/login";
+    return getPendingInvitation() ? invitationPath : "/login";
   }
 }

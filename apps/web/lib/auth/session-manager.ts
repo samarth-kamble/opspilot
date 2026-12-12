@@ -15,7 +15,7 @@ export const SAFETY_KEY = "opspilot.auth.safety.v1";
 export const LOCK_NAME = "opspilot.auth.lifecycle.v1";
 type Safety = {
   id: string;
-  status: "ready" | "refreshing" | "changing" | "signed-out" | "uncertain";
+  status: "ready" | "refreshing" | "activating" | "changing" | "signed-out" | "uncertain";
 };
 type Channel = {
   postMessage(data: unknown): void;
@@ -81,6 +81,7 @@ export class SessionManager {
         ![
           "ready",
           "refreshing",
+          "activating",
           "changing",
           "signed-out",
           "uncertain",
@@ -233,7 +234,9 @@ export class SessionManager {
     return task;
   }
   private commit(raw: unknown): Session {
-    const session = this.parse(raw);
+    return this.publish(this.parse(raw));
+  }
+  private publish(session: Session): Session {
     const ready = this.mark("ready");
     this.revision = ready.id;
     this.store.setState(sessionState(session));
@@ -261,7 +264,7 @@ export class SessionManager {
           this.clear();
           throw new ApiError("Please log in to continue.", 401);
         }
-        if (safety.status !== "ready") throw unavailable();
+        if (safety.status !== "ready" && safety.status !== "activating") throw unavailable();
         await this.peers(excluded);
         safety = this.safety();
         if (safety.status === "signed-out") {
@@ -271,7 +274,7 @@ export class SessionManager {
         const current = this.snapshot(excluded);
         if (current) return current;
         if (
-          safety.status !== "ready" ||
+          (safety.status !== "ready" && safety.status !== "activating") ||
           !this.platform.lock ||
           !this.platform.channel
         )
@@ -314,6 +317,53 @@ export class SessionManager {
     if (refreshed.expiresAt <= Date.now())
       throw new ApiError("Please log in to continue.", 401);
     return refreshed.response.accessToken;
+  }
+  async activateOrganization(id: string, run: (token: string) => Promise<unknown>) {
+    if (!this.platform.lock || !this.platform.channel) {
+      throw new ApiError("Workspace switching is unavailable in this browser.", 503);
+    }
+    const original = tokenClaims(await this.token());
+    let reconcile = false;
+    try {
+      return await this.locked(async () => {
+        if (!this.snapshot()) await this.peers();
+        const current = this.snapshot();
+        if (!current || typeof original.sid !== "string") {
+          throw new ApiError("Your session changed. Please try again.", 409);
+        }
+        const claims = tokenClaims(current.response.accessToken);
+        if (claims.sub !== original.sub || claims.sid !== original.sid) {
+          throw new ApiError("Your session changed. Please try again.", 409);
+        }
+        const operation = this.mark("activating");
+        try {
+          const session = this.parse(await run(current.response.accessToken));
+          const next = tokenClaims(session.response.accessToken);
+          if (next.sub !== claims.sub || next.sid !== claims.sid || sessionState(session).organization?.id !== id) {
+            throw new ApiError("Couldn’t confirm the workspace change. Try again.", 502);
+          }
+          if (this.safety().id !== operation.id) {
+            throw new ApiError("Your session changed. Please try again.", 409);
+          }
+          return this.publish(session);
+        } catch (error) {
+          if (this.safety().id === operation.id) {
+            const { status } = toApiError(error);
+            if (status === 0 || status === 401 || status >= 500) {
+              // Activation can change tenant claims but never consumes the refresh cookie.
+              // Reconcile with a coordinated refresh instead of replaying the mutation.
+              this.revision = null;
+              this.notify("ready");
+              reconcile = true;
+            } else this.publish(current);
+          }
+          throw error;
+        }
+      });
+    } catch (error) {
+      if (reconcile) await this.refresh().catch(() => {});
+      throw toApiError(error);
+    }
   }
   authenticate(run: () => Promise<AuthResponse>): Promise<Session> {
     return this.locked(async () => {
