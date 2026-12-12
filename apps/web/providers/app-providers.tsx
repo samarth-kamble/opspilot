@@ -3,6 +3,9 @@
 import type { ReactNode } from "react";
 import { ThemeProvider } from "next-themes";
 
+import { AuthProvider } from "./auth-provider";
+import { QueryProvider } from "./query-provider";
+
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -15,7 +18,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       disableTransitionOnChange
       storageKey="opspilot-theme"
     >
-      <TooltipProvider>{children}</TooltipProvider>
+      <QueryProvider><AuthProvider><TooltipProvider>{children}</TooltipProvider></AuthProvider></QueryProvider>
     </ThemeProvider>
   );
 }

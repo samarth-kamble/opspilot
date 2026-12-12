@@ -5,7 +5,7 @@ const icons = { user: UserRound, mail: Mail, lock: LockKeyhole, key: KeyRound, s
 
 export function AuthScreen({ title, description, icon = "user", children, footer }: {
   title: string;
-  description: string;
+  description?: string;
   icon?: keyof typeof icons;
   children: ReactNode;
   footer?: ReactNode;
@@ -18,7 +18,7 @@ export function AuthScreen({ title, description, icon = "user", children, footer
           <Icon className="size-5" aria-hidden="true" />
         </div>
         <h1 id="auth-heading" tabIndex={-1} className="text-2xl leading-tight font-medium tracking-tight text-foreground">{title}</h1>
-        <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-muted-foreground">{description}</p>
+        {description && <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-muted-foreground">{description}</p>}
       </header>
       {children}
       {footer && <div className="text-center text-sm text-muted-foreground">{footer}</div>}

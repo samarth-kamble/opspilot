@@ -1,48 +1,56 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { ApiError } from "@/lib/api/errors";
+import { useEffect, useRef, type FormEvent } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { emailError } from "../schemas/validation";
+import { useLinkFragment } from "../hooks/use-link-fragment";
+import { useEmailVerification, useResendVerification } from "../hooks/use-auth-mutations";
+import { emailRequestSchema, type EmailValues } from "../schemas/auth";
 import { AuthLink } from "./auth-navigation";
 import { AuthMessage } from "./auth-message";
 import { AuthScreen } from "./auth-screen";
-import { PreviewStateSelect } from "./preview-state-select";
-
-type View = "inbox" | "verified" | "error";
-const content = {
-  inbox: { title: "Check your inbox", description: "Use the verification link in your email to confirm your address.", icon: "mail" },
-  verified: { title: "Email verified", description: "Success state preview. Email verification has not actually been performed.", icon: "success" },
-  error: { title: "This link cannot be used", description: "The verification link may have expired or already been used. Request a new link below.", icon: "error" },
-} as const;
 
 export function VerificationScreen() {
-  const [view, setView] = useState<View>("inbox");
-  const [error, setError] = useState<string>();
-  const [requested, setRequested] = useState(false);
-  function resend(event: FormEvent<HTMLFormElement>) {
+  const { state: link, clear } = useLinkFragment('token');
+  const started = useRef(false), resending = useRef(false);
+  const verification = useEmailVerification(), resend = useResendVerification();
+  const verify = verification.mutate;
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<EmailValues>({ resolver: zodResolver(emailRequestSchema), defaultValues: { email: '' } });
+  useEffect(() => {
+    if (link.status === 'ready' && !started.current) {
+      started.current = true;
+      verify({ token: link.value }, { onSettled: clear });
+    }
+  }, [link, verify, clear]);
+  const checking = link.status === 'loading' || verification.isPending;
+  const invalid = link.status === 'invalid' || (verification.error instanceof ApiError && verification.error.status === 400);
+  const unavailable = !!verification.error && !invalid;
+  const verified = verification.isSuccess;
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = event.currentTarget.elements.namedItem("email") as HTMLInputElement;
-    const issue = emailError(input.value);
-    setError(issue); setRequested(!issue);
-    if (issue) input.focus();
+    if (resending.current) return;
+    resending.current = true;
+    try { await handleSubmit(async (values) => {
+      try { await resend.mutateAsync({ ...values }); } catch { /* Render the sanitized mutation error below. */ }
+    })(event); } finally { resending.current = false; }
   }
-  return (
-    <AuthScreen {...content[view]} footer={<AuthLink href="/login" className="font-medium text-primary underline-offset-4 hover:underline">Back to log in</AuthLink>}>
-      <p className="text-center text-xs leading-5 text-muted-foreground">UI preview only. No verification link is read or consumed, and no email is sent.</p>
-      {view !== "verified" ? (
-        <form onSubmit={resend} noValidate className="space-y-4" aria-label="Resend verification link">
-          <div className="space-y-2">
-            <Label htmlFor="verification-email">Email address</Label>
-            <Input id="verification-email" name="email" type="email" autoComplete="email" required maxLength={255} placeholder="you@example.com" className="h-11" aria-invalid={!!error} aria-describedby={error ? "verification-email-error" : undefined} />
-            {error && <p role="alert" id="verification-email-error" className="text-xs text-critical">{error}</p>}
-          </div>
-          <Button type="submit" variant="outline" className="h-11 w-full">Resend verification link</Button>
-          {requested && <AuthMessage>Resend is not connected. No verification email was sent.</AuthMessage>}
-        </form>
-      ) : <AuthMessage>This previews the confirmation design only. Your account status has not changed.</AuthMessage>}
-      <PreviewStateSelect value={view} onChange={(next) => { setView(next); setError(undefined); setRequested(false); }} options={[{ value: "inbox", label: "Check inbox" }, { value: "verified", label: "Verified" }, { value: "error", label: "Invalid link" }]} />
-    </AuthScreen>
-  );
+  return <AuthScreen title={verification.isPending ? 'Verifying your email' : verified ? 'Email verified' : invalid ? 'This link cannot be used' : unavailable ? 'Unable to verify your email' : 'Check your inbox'}
+    description={verified ? 'You can now log in.' : invalid ? 'Request a new verification link below.' : checking ? undefined : 'Use the verification link in your email to confirm your address.'}
+    icon={verified ? 'success' : invalid ? 'error' : 'mail'} footer={<AuthLink href="/login" className="font-medium text-primary underline-offset-4 hover:underline">Back to log in</AuthLink>}>
+    {checking && <p role="status" className="text-center text-sm text-muted-foreground">Please wait…</p>}
+    {verification.error && <AuthMessage error>{verification.error.message}</AuthMessage>}
+    {!verified && !checking && <form onSubmit={submit} noValidate className="space-y-4" aria-label="Resend verification link" aria-busy={isSubmitting}>
+      <div className="space-y-2"><Label htmlFor="verification-email">Email address</Label>
+        <Input id="verification-email" {...register('email')} type="email" autoComplete="email" required maxLength={255} disabled={isSubmitting} placeholder="you@example.com" className="h-11" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'verification-email-error' : undefined} />
+        {errors.email && <p role="alert" id="verification-email-error" className="text-xs text-critical">{errors.email.message}</p>}
+      </div>
+      <Button type="submit" variant="outline" disabled={isSubmitting} className="h-11 w-full">{isSubmitting ? 'Sending…' : 'Resend verification link'}</Button>
+      {resend.error && <AuthMessage error>{resend.error.message}</AuthMessage>}
+      {resend.isSuccess && <AuthMessage>If your address needs verification, you’ll receive a new link.</AuthMessage>}
+    </form>}
+  </AuthScreen>;
 }

@@ -34,7 +34,9 @@ reactive JWT security, live session validation and distributed Gateway rate limi
 Kafka integration and agent workflows remain unimplemented. Next.js and shadcn/ui are initialized
 in `apps/web`. OP-05.8.1 establishes its design system and frontend architecture
 in `apps/web/DESIGN.md`. OP-05.8.2 adds six UI-only authentication routes and a
-persistent auth shell; API integration and remaining product screens stay planned.
+persistent auth shell. OP-05.8.3 connects authentication to Gateway, with in-memory
+state, coordinated refresh and real recovery/OAuth exchanges; remaining product
+screens stay planned.
 Backend CI is configured in `.github/workflows/backend-ci.yml`; GitHub-hosted
 execution has been attempted; the latest supplied run failed on Central HTTP 429.
 The retry-policy update still needs a hosted rerun. Local Compose infrastructure exists; the
@@ -860,3 +862,61 @@ responsive pixel checks, interactive keyboard/theme behavior, native transition
 playback and browser reduced-motion emulation were not verified. Static responsive,
 focus, semantic-token and reduced-motion rules were reviewed; do not describe that
 review as an end-to-end accessibility test. Git whitespace/scope checks passed.
+
+
+## Authentication integration (OP-05.8.3)
+
+The existing six auth routes call only the configured Gateway through centralized
+Axios clients. Feature API contracts/mutations/Zod schemas live in `features/auth`;
+`lib/api`, `lib/auth`, `stores` and `providers` implement transport, coordination,
+memory-only auth state and TanStack Query initialization. Existing layout, theme,
+wordmark and transition components are retained. Preview controls are removed.
+No workspace/onboarding, backend routes or duplicate Next.js auth backend is added.
+
+Approved additions: axios 1.22.0, @tanstack/react-query 5.108.7, zustand 5.1.0,
+react-hook-form 7.93.0, zod 4.6.7, @hookform/resolvers 7.0.13. Preserve previous
+versions. `apps/web/.env.example` documents public Gateway/timeout/provider flags;
+Next loads `apps/web/.env.local`. Never put provider secrets in NEXT_PUBLIC values.
+Provider flags must match Identity enablement; no discovery endpoint is invented.
+
+Keep access credentials only in memory. BroadcastChannel may exchange them only
+between same-origin tabs; never persist or log them. Safety storage contains only
+an independent nonce/operation state, and sessionStorage only an allowlisted return
+path. Neither grants authentication. Web Locks plus a shared in-flight promise
+serialize refresh/login/exchange/logout, and recheck peer state after acquiring the
+lock. Write a safety marker before rotation. Crash/uncertain-response markers block
+further rotation until fresh sign-in. Do not retry a possibly consumed cookie or
+weaken backend reuse detection. Missing coordination capabilities disable automatic
+rotation; blocked safety storage fails closed. See DESIGN.md for this fallback.
+
+Axios refresh/public requests cannot recurse into protected interceptors. Only
+protected GET/HEAD requests retry once after refresh; never replay mutations.
+Requests remain credentialed, add the cookie-operation CSRF header, and leave Origin
+and Cookie to the browser. Sanitize ProblemDetail errors and never retain Axios
+request configs in UI errors. Clear private query state on logout or identity,
+organization or role changes. Definitive session rejection clears auth state;
+temporary service/network errors are distinguished and must not silently assert
+server invalidation. Pending responses cannot resurrect a logged-out session.
+
+Read and remove sensitive callback fragments immediately. Consume exchange codes
+once and do not auto-retry exchanges. OAuth buttons navigate to Gateway with browser
+binding cookies; callback support covers login. Real account-link management UI is
+not implemented. Registration navigates to verification without signing in; reset
+never authenticates. Successful login/OAuth continues to the existing /login signed-in
+state with logout until onboarding is implemented. Only existing allowlisted return
+targets are accepted. Keep normal UI copy free of JWT/BCrypt/Redis/UTF-8/status-code
+jargon; password guidance is “Use at least 15 characters.” Technical limits remain
+in Zod. Permanent concise-copy rules are in DESIGN.md.
+
+Focused tests use the built-in Node runner through `pnpm --filter web test:auth`,
+without adding test dependencies. Browser interactivity and real provider consent
+must be reported separately from mock/HTTP contract checks.
+
+Verified on 2026-12-12: all 35 controlled authentication/coordination tests passed,
+as did frontend lint, TypeScript checks and the production build. All six auth
+routes returned HTTP 200 through the existing local frontend server. These are
+mock/HTTP checks, not browser end-to-end verification. Gateway port 8080 was
+unavailable, so live backend integration, real provider consent, browser cookie
+behavior and email delivery were not verified. Existing ESLint plugin peer-range
+warnings remain; existing dependency versions were preserved. No backend files
+were changed. Git whitespace and change-scope checks passed.

@@ -3,13 +3,11 @@
 ## Scope and implementation
 
 OP-05.8.1 establishes tokens, Geist typography and light/dark/system theming.
-The existing starter route remains a starter, with semantic styling only.
-OP-05.8.2 adds six UI-only authentication routes inside `(auth)`, a persistent split
-layout, shared password/theme controls and feature-scoped forms/state previews.
-There are no backend API calls, authentication state, token handling, marketing
-landing page, Zustand stores or server-state integrations. Use the existing green owl identity from OpsPilot Architecture Overview.png,
-rendered by OwlMark between Ops and Pilot. Do not substitute generic icons. Do not repurpose
-the Next.js/Vercel starter assets as OpsPilot branding.
+OP-05.8.2 introduces the six authentication screens and shared shell; OP-05.8.3
+connects them to Gateway authentication. The existing root starter stays unchanged.
+Organization onboarding, workspace screens, data tables and notifications remain
+planned. Use the existing green owl identity from OpsPilot Architecture Overview.png,
+rendered by OwlMark between Ops and Pilot; do not substitute generic icons.
 
 ## Folder conventions
 
@@ -73,8 +71,8 @@ Compose application components from the primitives. Use the existing Lucide icon
 generally `size-4` (16px); icon-only actions require accessible names.
 
 Preserve the existing Next.js, React, TypeScript, Tailwind, shadcn and pnpm versions.
-Install only dependencies required by the current milestone. `next-themes` is the
-only new foundation dependency. Keep one root pnpm workspace lockfile. Inspect
+Install only dependencies required by the current milestone. `next-themes` provides the theme foundation. Authentication uses the six approved
+packages listed below; avoid unrelated dependencies. Keep one root pnpm workspace lockfile. Inspect
 existing dependencies before adding any framework or component package.
 
 ## Theme and visual language
@@ -174,7 +172,7 @@ selectively and only when available. These skills are not available in this
 session; do not invent invocations or install substitutes. A tool does not override
 this document, accessibility requirements or the requested scope.
 
-## Future API and state architecture (not implemented)
+## API and state architecture
 
 | Tool | Responsibility |
 | --- | --- |
@@ -186,8 +184,10 @@ this document, accessibility requirements or the requested scope.
 | Sonner | Notifications with actionable, accessible messages |
 | Vitest + Playwright | Focused unit/component checks and browser workflows |
 
-Do not install or integrate these libraries until needed by an authorized task.
-The existing toast primitive does not mean Sonner is integrated.
+Axios, TanStack Query, Zustand, React Hook Form, Zod and the Zod resolver are
+integrated in OP-05.8.3. Table, Sonner, Vitest and Playwright remain planned; do
+not install them until needed. Focused auth tests currently use Node’s built-in
+runner and the installed TypeScript compiler, with no additional test framework.
 
 All backend traffic must use API Gateway, locally `http://localhost:8080`, including
 OAuth browser navigation. Do not call Identity :8081 or other microservices from
@@ -195,16 +195,16 @@ the frontend. Keep access tokens only in memory and refresh tokens only in HttpO
 cookies. Never put auth tokens in localStorage, sessionStorage, persisted Zustand
 stores, URLs or logs. Browser preference persistence must never be reused for auth.
 
-Future Axios/Query auth work must preserve credentialed CORS, exact trusted Origin,
-JSON and X-OpsPilot-CSRF:1 for cookie operations. Plan single-flight refresh across
-browser tabs, not merely one promise per tab: the backend deliberately revokes a
-family when a rotated refresh token is reused. Coordinate with browser locks and
-messages as appropriate in that milestone; do not implement a partial interceptor
-now. Separate server-state caches by authenticated user and trusted active tenant,
-clear sensitive caches on logout/account changes, and invalidate/reset tenant data
-when switching organizations or authorization changes. JWT roles are not a
-substitute for server authorization. No mock API client or fake integration is
-part of this foundation.
+The Axios clients in `lib/api` use the Gateway URL and credentialed cookies.
+Cookie operations add JSON and X-OpsPilot-CSRF:1. Browser-controlled Origin and
+Cookie headers must never be set by application code. Protected reads can retry
+once after successful refresh; mutations are never automatically replayed. Public
+and refresh requests use a separate client with no refresh interceptor.
+
+Use TanStack Query for server state/mutations and the non-persistent Zustand store
+only for the current user, access credential, expiry and display/cache organization
+context. Server authorization is authoritative. Clear private query state when the
+user, tenant or role changes and on sign-out; do not reuse cross-tenant caches.
 
 ## Validation workflow
 
@@ -236,12 +236,82 @@ dependency, frozen-router internals, screenshot cloning or looping diagram anima
 is used. Keyboard navigation and browser back/forward retain normal Next behavior;
 full browser interaction remains to be verified where automation is available.
 
-UI state selectors on verification, reset and callback screens are explicitly
-labeled previews. They never verify an email, consume a link, authenticate a user
-or persist account state. Valid form submissions report that nothing was sent.
-Provider buttons make no provider request. Do not remove preview notices until a
-separately authorized API-integration task replaces these controls. Verification
-uses the existing email-link concept, never OTP; URL fragments are not read yet.
-Form validation mirrors basic Identity limits, including 15 Unicode code points,
-valid Unicode and a 72-byte UTF-8 maximum for new passwords. Server validation
-remains authoritative. Keep credentials out of logs and storage.
+These screens now use actual API results. Preview selectors and mock-success
+controls were removed in OP-05.8.3. Verification uses email links, never OTP.
+Sensitive link fragments are removed immediately on browser subscription and held
+only in memory until consumed. Reset/verification links and OAuth exchange codes
+are never moved into query parameters, logs or persistent storage.
+
+## Authentication integration (OP-05.8.3)
+
+Use `lib/api` for Axios configuration/interceptors/sanitized ProblemDetail errors,
+`lib/auth` for coordination/link/navigation/cache utilities, `stores/auth-store.ts`
+for memory-only authentication state, and `providers` for Query/auth initialization.
+Feature API functions, mutations, schemas and contracts live under `features/auth`.
+Form submissions use React Hook Form and Zod; disable duplicate submissions and
+announce field failures without logging values. No Next.js auth backend is added.
+
+Copy `apps/web/.env.example` to `apps/web/.env.local` for public build configuration:
+`NEXT_PUBLIC_API_URL` defaults to http://localhost:8080 and
+`NEXT_PUBLIC_API_TIMEOUT_MS` defaults to 15000. Google/GitHub buttons require the
+matching `NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED` / `NEXT_PUBLIC_GITHUB_OAUTH_ENABLED`
+flag. Default both to false; mirror the configured backend provider enablement.
+There is no provider-discovery API. Keep client secrets in Identity, never NEXT_PUBLIC
+variables. OAuth uses browser navigation to Gateway authorize endpoints, preserving
+binding cookies, then one-use fragment-code exchange with cookie/CSRF protection.
+Client callback support is for login, not account-link/reauthentication management.
+
+Use localhost consistently for frontend and Gateway in local development. Keep
+backend credentialed CORS allowlists aligned with the frontend origin and the
+frontend callback configured as http://localhost:3000/oauth/callback. Identity's
+local callbacks remain http://localhost:8080/api/v1/auth/oauth/{google|github}/callback.
+Deployed origins must be same-site for the existing Strict refresh-cookie policy.
+The backend alone controls HttpOnly/Secure/SameSite cookie settings.
+
+Session initialization restores through refresh. In-tab requests share one promise;
+Web Locks serialize cookie mutations across tabs. Inside the lock, recheck safety
+metadata and request a fresh in-memory session from BroadcastChannel peers before
+rotating. Access credentials may be shared through the same-origin channel only in
+memory. Persistent safety metadata contains only an independent nonce and operation
+state; it is not proof of authentication and contains no credentials or personal
+data. SessionStorage holds only an allowlisted OAuth return destination, never
+codes or credentials. Do not add Zustand persistence or IndexedDB token storage.
+
+Write a refresh-in-progress marker before the request. A crash, timeout or uncertain
+rotation result blocks further automatic rotations across tabs/reloads until fresh
+sign-in. Never retry a possibly consumed refresh cookie. A definitive refresh 401
+clears user/session memory; a temporary failure produces an unavailable state
+without falsely asserting server-side invalidation. Logout invalidates memory and
+caches immediately, fences pending refresh responses, serializes backend logout and
+synchronizes peers. Even an unconfirmed logout stays locally signed out.
+
+Without Web Locks or BroadcastChannel, reuse a fresh peer session where possible
+but do not issue automatic cookie rotations. Fresh explicit sign-in is the safe
+fallback. If safety storage is blocked, fail closed and explain browser settings.
+This deliberately favors strict backend reuse detection over seamless operation in
+unsupported/restricted browsers. Do not weaken backend security or add a race-prone
+storage lock/timeout takeover. Authentication never depends on an unsigned tenant
+or role value from the client.
+
+Successful login/OAuth continues to the existing `/login` authenticated state,
+with the account email and logout. No workspace/onboarding screen is fabricated.
+Allowlisted internal return targets are `/login` and `/verify-email`; reject
+external, protocol-relative and unimplemented targets. Discard queries/fragments
+because the current destinations require none; never save link secrets as return paths. Registration goes to the
+verification screen without automatically authenticating. Password reset does not
+log the user in and clears local authentication state.
+
+## Permanent authentication copy rules
+
+- Write concise, natural, professional user-facing text.
+- Never expose internal implementation details unnecessarily. No JWT, BCrypt,
+  Redis, UTF-8, HTTP status codes or technical jargon in normal authentication UI.
+- No filler subtitles, decorative labels, unnecessary descriptions or repetitive
+  helper text. No generic AI copy, marketing slogans, excessive em dashes or emoji.
+- Do not add text simply to fill empty space. Show helper text only when useful.
+- Show validation errors when relevant instead of listing technical constraints.
+- Preserve approved headings and visual hierarchy; no unrequested sections, cards,
+  badges or notifications.
+- Password helper: “Use at least 15 characters.” Enforce Unicode validity, character
+  count and the existing 72-byte limit internally. Exceeding it produces a clear
+  message asking for a shorter password or fewer special characters.
