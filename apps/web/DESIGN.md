@@ -5,9 +5,9 @@
 OP-05.8.1 establishes tokens, Geist typography and light/dark/system theming.
 OP-05.8.2 introduces the six authentication screens and shared shell; OP-05.8.3
 connects them to Gateway authentication. The existing root starter stays unchanged.
-OP-05.8.4 connects organization onboarding and invitations. The workspace continuation
-shows the selected workspace while the dashboard and data tables remain
-planned. Use the existing green owl identity from OpsPilot Architecture Overview.png,
+OP-05.8.4 connects organization onboarding and invitations. OP-05.8.5 adds the
+workspace shell and Overview. Operational views and data tables remain planned.
+Use the existing green owl identity from OpsPilot Architecture Overview.png,
 rendered by OwlMark between Ops and Pilot; do not substitute generic icons.
 
 ## Folder conventions
@@ -310,7 +310,7 @@ storage lock/timeout takeover. Authentication never depends on an unsigned tenan
 or role value from the client.
 
 Successful sign-in and restoration check the member's workspace list. Route to
-creation, selection or the minimal workspace continuation. Resume a pending
+creation, selection or the active workspace overview. Resume a pending
 invitation when returning from sign-in or verification. Keep return destinations
 on an explicit allowlist and discard their queries and fragments. Registration
 continues to verification without signing in. Password reset clears local auth.
@@ -328,6 +328,21 @@ codes and all authentication tokens retain their existing storage rules. Clear
 the pending invitation on completion, terminal failure or logout. If tab storage
 is blocked, keep it in memory during client navigation and reopen the email link
 after a full reload.
+
+## Workspace shell
+
+`/workspace/[organizationSlug]` uses a nested layout. Validate the slug against
+the authenticated member's workspace list. Render the shell only when its ID and
+role match the active session. Opening an accessible but inactive workspace
+requires explicit activation. The URL and client gate never grant access to
+backend resources. Keep private feature data behind Gateway authorization.
+
+Use the shared shadcn sidebar and header, with a 240px expanded rail, 56px
+collapsed rail and 56px header. Persist the sidebar preference in the presentation
+cookie. Keep sidebar and content scrolling independent. Use the mobile sheet and
+retain keyboard navigation, focus and a skip link. Define destinations centrally
+in `components/layouts/workspace/navigation.ts`. Keep unavailable destinations
+disabled until their feature exists.
 
 ## Permanent authentication copy rules
 

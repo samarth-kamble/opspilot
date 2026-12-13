@@ -13,6 +13,7 @@ import { afterSignIn, safeDestination } from '@/lib/auth/navigation';
 import { clearPendingInvitation, getPendingInvitation, savePendingInvitation } from '@/lib/auth/pending-invitation';
 import { activateOrganization, createOrganization, listOrganizations } from '@/features/organizations/api/organizations';
 import { acceptInvitation, rejectInvitation } from '@/features/invitations/api/invitations';
+import { activeWorkspace, workspacePath } from '@/features/organizations/workspace-route';
 
 const values = new Map(); const events = new EventTarget();
 const tabValues = new Map();
@@ -125,8 +126,24 @@ test('invalid and cancelled callback fragments never yield exchange values',()=>
   }
 });
 test('safe return destinations reject open redirects and non-existent screens',()=>{
-  for(const path of ['https://evil.example','//evil.example','/\\evil.example','/workspace/settings','/login/../register','/oauth/callback'])assert.equal(safeDestination(path),'/login');
+  for(const path of ['https://evil.example','//evil.example','/\\evil.example','/workspace/platform/settings','/login/../register','/oauth/callback'])assert.equal(safeDestination(path),'/login');
   assert.equal(safeDestination('/verify-email?next=ignored#code=not-forwarded'),'/verify-email');
+});
+
+test('workspace return paths preserve the slug and discard credentials and unsupported routes', () => {
+  assert.equal(safeDestination('/workspace/platform-ops?token=secret#code=secret'), '/workspace/platform-ops');
+  for (const path of ['/workspace/Platform', '/workspace/team--ops', '/workspace/team%2Fops', '/workspace/team/services', `/workspace/${'x'.repeat(101)}`]) {
+    assert.equal(safeDestination(path), '/login');
+  }
+});
+
+test('workspace resume uses the accessible membership only when both ID and role match', () => {
+  const organization = { id: crypto.randomUUID(), name: 'Platform', slug: 'platform', logo: null, role: 'ENGINEER' };
+  const organizations = [organization];
+  assert.equal(activeWorkspace(organizations, { id: organization.id, role: 'OWNER' }), undefined);
+  assert.equal(activeWorkspace(organizations, { id: crypto.randomUUID(), role: organization.role }), undefined);
+  assert.equal(activeWorkspace(organizations, null), undefined);
+  assert.equal(workspacePath(activeWorkspace(organizations, organization).slug), '/workspace/platform');
 });
 
 test('workspace creation, list and activation use the Gateway contracts', async () => {

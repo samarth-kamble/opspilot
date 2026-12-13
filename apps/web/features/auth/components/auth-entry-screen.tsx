@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { afterSignIn } from "@/lib/auth/navigation";
 import { useOrganizations } from "@/features/organizations/hooks/use-organizations";
+import { activeWorkspace, workspacePath } from "@/features/organizations/workspace-route";
 import { Button } from "@/components/ui/button";
 import { useLogout } from "../hooks/use-auth-mutations";
 import { AuthMessage } from "./auth-message";
@@ -30,8 +31,8 @@ export function AuthEntryScreen({ kind }: { kind: "login" | "register" }) {
     if (next !== "/login") {
       router.replace(next);
     } else if (organizations.data) {
-      const current = organizations.data.some(({ id, role }) => id === active?.id && role === active.role);
-      router.replace(current ? "/workspace" : organizations.data.length ? "/organizations" : "/onboarding");
+      const current = activeWorkspace(organizations.data, active);
+      router.replace(current ? workspacePath(current.slug) : organizations.data.length ? "/organizations" : "/onboarding");
     }
   }, [status, active, organizations.data, router]);
   if (status === "authenticated" && user)

@@ -7,20 +7,22 @@ import { OnboardingPanel } from "@/components/layouts/onboarding-panel";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAuthStore } from "@/stores/auth-store";
+import type { WorkspacePath } from "../workspace-route";
 
-export function RequireWorkspaceSignIn({ destination, children }: {
-  destination: "/onboarding" | "/organizations" | "/workspace";
+export function RequireWorkspaceSignIn({ destination, children, fullPage = false }: {
+  destination: "/onboarding" | "/organizations" | WorkspacePath;
   children: ReactNode;
+  fullPage?: boolean;
 }) {
   const status = useAuthStore((state) => state.status);
   const router = useRouter();
-  const login = `/login?next=${destination}`;
+  const login = `/login?next=${encodeURIComponent(destination)}`;
   useEffect(() => {
     if (status === "anonymous") router.replace(login);
   }, [status, router, login]);
 
   if (status === "authenticated") return children;
-  return (
+  const statusPanel = (
     <OnboardingPanel className="space-y-4" aria-labelledby="workspace-sign-in">
       <h1 id="workspace-sign-in" className="text-2xl font-semibold tracking-tight">
         {status === "unavailable" ? "Sign in to continue" : "Opening workspaces"}
@@ -34,4 +36,5 @@ export function RequireWorkspaceSignIn({ destination, children }: {
       )}
     </OnboardingPanel>
   );
+  return fullPage ? <div className="grid min-h-dvh place-items-center p-4">{statusPanel}</div> : statusPanel;
 }

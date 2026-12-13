@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { SessionScopeError, toApiError } from "@/lib/api/errors";
 import { useAuthStore } from "@/stores/auth-store";
 import { useActivateOrganization, useCreateOrganization } from "../hooks/use-organizations";
+import type { Organization } from "../types/contracts";
+import { workspacePath } from "../workspace-route";
 import {
   createOrganizationSchema,
   slugFromName,
@@ -29,7 +31,7 @@ export function CreateOrganizationForm() {
   const create = useCreateOrganization();
   const activate = useActivateOrganization();
   const inFlight = useRef(false);
-  const savedId = useRef<string | null>(null);
+  const created = useRef<Organization | null>(null);
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const editedSlug = useRef(false);
@@ -60,22 +62,23 @@ export function CreateOrganizationForm() {
     try {
       await handleSubmit(async (values) => {
         try {
-          if (!savedId.current) {
+          if (!created.current) {
             const organization = await create.mutateAsync(values);
-            savedId.current = organization.id;
+            created.current = organization;
             setSaved(true);
             toast.success("Workspace created.", { id: `workspace-created-${organization.id}` });
           }
           if (useAuthStore.getState().user?.id !== userId) return;
-          await activate.mutateAsync(savedId.current);
+          const { id, slug } = created.current;
+          await activate.mutateAsync(id);
           const state = useAuthStore.getState();
-          if (state.user?.id === userId && state.organization?.id === savedId.current) router.replace("/workspace");
+          if (state.user?.id === userId && state.organization?.id === id) router.replace(workspacePath(slug));
         } catch (error) {
           const problem = toApiError(error);
-          if (!savedId.current && problem.status === 409 && !(problem instanceof SessionScopeError)) {
+          if (!created.current && problem.status === 409 && !(problem instanceof SessionScopeError)) {
             setError("slug", { message: "This workspace slug is already in use." }, { shouldFocus: true });
           } else {
-            setFailure(savedId.current ? "Workspace created. Couldn’t open it. Try again." : problem.message);
+            setFailure(created.current ? "Workspace created. Couldn’t open it. Try again." : problem.message);
           }
         }
       })(event);

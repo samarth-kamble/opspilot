@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toApiError } from "@/lib/api/errors";
 import { useAuthStore } from "@/stores/auth-store";
 import { useActivateOrganization, useOrganizations } from "../hooks/use-organizations";
+import { workspacePath } from "../workspace-route";
 import { OrganizationListItem, type OrganizationListEntry } from "./organization-list-item";
 
 type ListState =
@@ -25,12 +26,13 @@ export function OrganizationSelection() {
   const state: ListState = query.isError ? { status: "error" } : query.data
     ? { status: "ready", organizations: query.data } : { status: "loading" };
   async function select(id: string) {
-    if (locked.current) return;
+    const target = query.data?.find((organization) => organization.id === id);
+    if (locked.current || !target) return;
     locked.current = true;
     setFailure(null);
     try {
       await activate.mutateAsync(id);
-      if (useAuthStore.getState().organization?.id === id) router.replace("/workspace");
+      if (useAuthStore.getState().organization?.id === id) router.replace(workspacePath(target.slug));
     } catch (error) {
       setFailure(toApiError(error).message);
     } finally {

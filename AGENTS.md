@@ -925,8 +925,8 @@ were changed. Git whitespace and change-scope checks passed.
 
 The onboarding routes use authenticated Gateway calls for workspace creation,
 listing, activation and invitation responses. Resume an active workspace only
-when the member list confirms its ID and role. `/workspace` is a minimal
-continuation with a workspace switch and logout. The dashboard remains planned.
+when the member list confirms its ID and role. The workspace route and shell are
+described below. The full dashboard remains planned.
 
 Serialize activation with refresh and logout across tabs. Validate the replacement
 token's subject, session family and requested organization, then publish it in
@@ -939,3 +939,11 @@ Pending invitation tokens use bounded tab-local session storage only to preserve
 the flow across OAuth and verification. See DESIGN.md for capture, expiry and
 clearing rules. Access/refresh tokens and verification/reset/OAuth exchange values
 follow their existing rules.
+
+## Workspace shell (OP-05.8.5)
+
+The nested `/workspace/[organizationSlug]` route renders Overview after the
+authenticated workspace list and active session agree on its ID and role.
+Explicit workspace switches reuse the existing activation and cache coordination.
+The shared shadcn shell provides sidebar navigation, breadcrumb, account menu and
+theme control. Only Overview is enabled. See DESIGN.md for layout conventions.
