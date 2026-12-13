@@ -7,6 +7,8 @@ OP-05.8.2 introduces the six authentication screens and shared shell; OP-05.8.3
 connects them to Gateway authentication. The existing root starter stays unchanged.
 OP-05.8.4 connects organization onboarding and invitations. OP-05.8.5 adds the
 workspace shell and Overview. Operational views and data tables remain planned.
+OP-05.8.6 adds workspace and personal settings screens and connects management
+actions through the Gateway.
 Use the existing green owl identity from OpsPilot Architecture Overview.png,
 rendered by OwlMark between Ops and Pilot; do not substitute generic icons.
 
@@ -343,6 +345,27 @@ cookie. Keep sidebar and content scrolling independent. Use the mobile sheet and
 retain keyboard navigation, focus and a skip link. Define destinations centrally
 in `components/layouts/workspace/navigation.ts`. Keep unavailable destinations
 disabled until their feature exists.
+
+Place the workspace switcher beneath the wordmark, and keep page breadcrumbs,
+theme and account controls in the header. Use the available width beside the
+sidebar with responsive content gutters. Settings use horizontal navigation and
+aligned form rows. Settings dialogs share consistent insets and a separate
+action footer, with scrolling for short viewports.
+
+Workspace and personal settings share horizontal navigation inside the confirmed
+workspace shell. When a workspace is active, existing account links resolve to
+the equivalent settings tab. Account settings remain accessible without a workspace.
+Use 40px action buttons and section rows that stack on small screens. The workspace
+theme switch offers Light and Dark and reflects the resolved theme before selection.
+Match workspace control visibility to Identity permissions. Keep queries scoped
+to the account and active workspace. Revalidate organization membership after
+changes and replace the route after a confirmed slug update.
+
+Connections use fresh password or provider confirmation. Only non-credential
+flow metadata survives the OAuth redirect in tab storage. Keep reauthentication
+proofs and callback codes in memory, consume proofs once and complete management
+callbacks without replacing the signed-in session. Unlink and logout-all clear
+the local session and private data after success.
 
 ## Permanent authentication copy rules
 

@@ -1,3 +1,4 @@
+import { accountSettingsLinks } from "@/features/account/routes";
 import type { Organization } from "./types/contracts";
 
 export type WorkspacePath = `/workspace/${string}`;
@@ -6,8 +7,19 @@ export function workspacePath(slug: string): WorkspacePath {
   return `/workspace/${encodeURIComponent(slug)}`;
 }
 
+export const workspaceSettingsSections = [
+  { label: "Members", section: "members" },
+  { label: "Invitations", section: "invitations" },
+  ...accountSettingsLinks,
+] as const;
+
 export function isWorkspacePath(path: string): path is WorkspacePath {
-  return /^\/workspace\/(?=[a-z0-9-]{1,100}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path);
+  const segments = path.split("/");
+  const slug = segments[2] ?? "";
+  if (segments[0] !== "" || segments[1] !== "workspace" || slug.length > 100 ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
+  return segments.length === 3 || (segments[3] === "settings" &&
+    (segments.length === 4 || (segments.length === 5 && workspaceSettingsSections.some(({ section }) => section === segments[4]))));
 }
 
 export function activeWorkspace(

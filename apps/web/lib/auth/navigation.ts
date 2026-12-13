@@ -1,5 +1,6 @@
 import { getPendingInvitation, invitationPath } from "./pending-invitation";
 import { isWorkspacePath } from "@/features/organizations/workspace-route";
+import { isAccountSettingsPath } from "@/features/account/routes";
 
 const destinations = new Set(["/login", "/verify-email", "/onboarding", "/organizations", "/workspace", invitationPath]);
 const RETURN_KEY = "opspilot.oauth.return";
@@ -15,7 +16,7 @@ export function safeDestination(raw: string | null | undefined): string {
     const url = new URL(raw, "https://opspilot.invalid");
     if (
       url.origin !== "https://opspilot.invalid" ||
-      (!destinations.has(url.pathname) && !isWorkspacePath(url.pathname))
+      (!destinations.has(url.pathname) && !isWorkspacePath(url.pathname) && !isAccountSettingsPath(url.pathname))
     )
       return "/login";
     // Only the path is allowed; never retain link secrets.

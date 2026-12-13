@@ -25,7 +25,7 @@ export const workspaceNavigation = [
     label: "Management",
     items: [
       { label: "Activity", icon: Activity, route: null },
-      { label: "Settings", icon: Settings, route: null },
+      { label: "Settings", icon: Settings, route: "settings" },
     ],
   },
 ] as const;

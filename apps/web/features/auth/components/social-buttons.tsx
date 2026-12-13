@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { apiConfig } from "@/config/api";
 import { rememberDestination } from "@/lib/auth/navigation";
 import { useAuthStore } from "@/stores/auth-store";
+import { clearConnectionFlow } from "@/features/account/oauth-flow";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -15,7 +16,7 @@ export function SocialButtons() {
   const unavailable = !apiConfig.oauth.google && !apiConfig.oauth.github;
   function start(name: 'google' | 'github') {
     if (starting.current || !apiConfig.oauth[name]) return false;
-    starting.current = true; setProvider(name); rememberDestination();
+    starting.current = true; setProvider(name); clearConnectionFlow(); rememberDestination();
     return true;
   }
   return (

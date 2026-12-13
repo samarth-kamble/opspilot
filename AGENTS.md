@@ -946,4 +946,20 @@ The nested `/workspace/[organizationSlug]` route renders Overview after the
 authenticated workspace list and active session agree on its ID and role.
 Explicit workspace switches reuse the existing activation and cache coordination.
 The shared shadcn shell provides sidebar navigation, breadcrumb, account menu and
-theme control. Only Overview is enabled. See DESIGN.md for layout conventions.
+theme control. Overview and Settings are enabled. See DESIGN.md for layout conventions.
+
+## Settings (OP-05.8.6)
+
+Workspace Settings contains General, Members and Invitations under the verified
+workspace shell alongside Account, Security, Sessions, Connections and Appearance.
+Signed-in `/account` links resolve to the matching settings tab when a workspace
+is active and remain available without a workspace. Settings
+calls use the existing Gateway contracts. Scope queries to the current account
+and workspace. Revalidate the active session after changing its role or membership.
+Identity permission presentation does not replace Gateway or backend authorization.
+
+OAuth management uses password or linked-provider reauthentication. The callback
+checks the originating user and logical session before exchanging a management
+code. Tab storage holds routing metadata only. Proofs stay in memory and are
+one-use. Serialize operations that revoke the current session with the existing
+refresh lock, and clear private state on confirmed revocation.

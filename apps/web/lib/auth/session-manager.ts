@@ -365,6 +365,21 @@ export class SessionManager {
       throw toApiError(error);
     }
   }
+  async revokeCurrentSession(run: (token: string) => Promise<void>) {
+    const original = tokenClaims(await this.token());
+    return this.locked(async () => {
+      if (!this.snapshot()) await this.peers();
+      const current = this.snapshot();
+      const claims = current && tokenClaims(current.response.accessToken);
+      if (!current || !claims || typeof original.sid !== "string" ||
+          claims.sub !== original.sub || claims.sid !== original.sid) {
+        throw new ApiError("Your session changed. Please try again.", 409);
+      }
+      const revision = this.safety().id;
+      await run(current.response.accessToken);
+      if (this.safety().id === revision) this.invalidate();
+    });
+  }
   authenticate(run: () => Promise<AuthResponse>): Promise<Session> {
     return this.locked(async () => {
       this.clear("checking");

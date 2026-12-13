@@ -4,7 +4,7 @@ import { AxiosError } from 'axios';
 import { publicApi } from '@/lib/api/http';
 import { api } from '@/lib/api/client';
 import { getSessionManager } from '@/lib/auth/session';
-import { useAuthStore } from '@/stores/auth-store';
+import { authScope, useAuthStore } from '@/stores/auth-store';
 import { toApiError } from '@/lib/api/errors';
 import * as auth from '@/features/auth/api/auth-api';
 import { loginSchema, registerSchema, newPasswordSchema } from '@/features/auth/schemas/auth';
@@ -14,6 +14,14 @@ import { clearPendingInvitation, getPendingInvitation, savePendingInvitation } f
 import { activateOrganization, createOrganization, listOrganizations } from '@/features/organizations/api/organizations';
 import { acceptInvitation, rejectInvitation } from '@/features/invitations/api/invitations';
 import { activeWorkspace, workspacePath } from '@/features/organizations/workspace-route';
+import { canManageMember, managedRoles } from '@/features/organizations/components/settings/permissions';
+import * as management from '@/features/organizations/api/management';
+import * as sessions from '@/features/account/api/sessions';
+import * as connections from '@/features/account/api/connections';
+import { completeConnectionFlow, hasConnectionProof, takeConnectionProof } from '@/features/account/oauth-flow';
+import { workspaceManagementOptions } from '@/features/organizations/hooks/use-management';
+import { QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 const values = new Map(); const events = new EventTarget();
 const tabValues = new Map();
@@ -31,7 +39,7 @@ const requests=[];
 async function adapter(config){
   assert.equal(config.withCredentials,true);assert(!config.headers.has('Origin'));assert(!config.headers.has('Cookie'));
   assert(config.headers.get('X-Correlation-ID'));
-  requests.push({url:config.url,method:config.method,authorization:config.headers.get('Authorization'),csrf:config.headers.get('X-OpsPilot-CSRF'),body:config.data?JSON.parse(config.data):undefined});
+  requests.push({url:config.url,method:config.method,authorization:config.headers.get('Authorization'),csrf:config.headers.get('X-OpsPilot-CSRF'),body:config.data?JSON.parse(config.data):undefined,params:config.params});
   const result=await respond(config,requests.at(-1));
   const response={...result,headers:result.headers||{},config,statusText:'fixture'};
   if(result.status>=400)throw new AxiosError('fixture','ERR_BAD_RESPONSE',config,{},response);
@@ -126,7 +134,7 @@ test('invalid and cancelled callback fragments never yield exchange values',()=>
   }
 });
 test('safe return destinations reject open redirects and non-existent screens',()=>{
-  for(const path of ['https://evil.example','//evil.example','/\\evil.example','/workspace/platform/settings','/login/../register','/oauth/callback'])assert.equal(safeDestination(path),'/login');
+  for(const path of ['https://evil.example','//evil.example','/\\evil.example','/workspace/platform/settings/audit','/account/billing','/login/../register','/oauth/callback'])assert.equal(safeDestination(path),'/login');
   assert.equal(safeDestination('/verify-email?next=ignored#code=not-forwarded'),'/verify-email');
 });
 
@@ -135,6 +143,29 @@ test('workspace return paths preserve the slug and discard credentials and unsup
   for (const path of ['/workspace/Platform', '/workspace/team--ops', '/workspace/team%2Fops', '/workspace/team/services', `/workspace/${'x'.repeat(101)}`]) {
     assert.equal(safeDestination(path), '/login');
   }
+});
+
+test('implemented settings paths survive sign-in without carrying query or fragment data', () => {
+  for (const path of [
+    '/workspace/platform/settings',
+    ...['members','invitations','account','security','sessions','connections','appearance'].map(section => '/workspace/platform/settings/' + section),
+    ...['profile','security','sessions','connections','appearance'].map(section => '/account/' + section),
+  ]) {
+    assert.equal(safeDestination(path + '?token=secret#code=secret'), path);
+  }
+});
+
+test('settings actions follow role boundaries and protect the last owner', () => {
+  assert.deepEqual(managedRoles('OWNER'), ['ADMIN','ENGINEER','VIEWER']);
+  assert.deepEqual(managedRoles('ADMIN'), ['ENGINEER','VIEWER']);
+  for (const role of ['ENGINEER','VIEWER']) {
+    assert.deepEqual(managedRoles(role), []);
+    assert.equal(canManageMember(role,'VIEWER',2),false);
+  }
+  assert.equal(canManageMember('OWNER','OWNER',1),false);
+  assert.equal(canManageMember('OWNER','OWNER',2),true);
+  assert.equal(canManageMember('ADMIN','ADMIN',2),false);
+  assert.equal(canManageMember('ADMIN','ENGINEER',1),true);
 });
 
 test('workspace resume uses the accessible membership only when both ID and role match', () => {
@@ -245,4 +276,120 @@ test('a refresh cannot replay an old request after tenant/role context changes',
     reads++;return{status:401,data:{status:401}};
   };
   await assert.rejects(api.get('/api/v1/auth/sessions'),error=>error.status===409);assert.equal(reads,1);
+});
+
+test('workspace details and a confirmed slug update refresh the list without notifying on errors', async () => {
+  await signedIn();
+  const workspace = { id: crypto.randomUUID(), name: 'Platform', slug: 'platform', logo: null, role: 'OWNER' };
+  const changed = { ...workspace, slug: 'platform-ops' };
+  const values = { name: changed.name, slug: changed.slug, logo: '' };
+  const client = new QueryClient();
+  const key = ['organizations', 'list', authScope(useAuthStore.getState())];
+  client.setQueryData(key,[workspace]);
+  const options = workspaceManagementOptions(workspace.id,['workspace-management','fixture',workspace.id],client);
+  const id = 'workspace-' + workspace.id + '-update';
+  setup((config) => config.method === 'get' ? {status:200,data:workspace} : {status:409});
+  assert.deepEqual(await management.getWorkspace(workspace.id),workspace);
+  await assert.rejects(client.getMutationCache().build(client,options).execute({type:'update',values}), {status:409});
+  assert(!toast.getToasts().some((event)=>event.id===id));
+  respond=()=>({status:200,data:changed});
+  const saved = await client.getMutationCache().build(client,options).execute({type:'update',values});
+  assert.equal(workspacePath(saved.slug),'/workspace/platform-ops');
+  assert.deepEqual(client.getQueryData(key),[changed]);
+  assert.deepEqual(requests.at(-1).body,values);
+  assert.equal(toast.getToasts().filter((event)=>event.id===id).length,1);
+  client.clear();
+});
+
+test('member actions and ownership use the existing resource and body contracts',async()=>{
+  await signedIn();
+  const id=crypto.randomUUID();
+  const member={id:crypto.randomUUID(),userId:crypto.randomUUID(),name:'Member',email:'member@example.test',role:'ENGINEER',active:true};
+  setup((config)=>config.method==='get'?{status:200,data:[member]}:
+    config.method==='patch'?{status:200,data:{...member,role:'VIEWER'}}:{status:204});
+  assert.deepEqual(await management.listMembers(id),[member]);
+  assert.equal((await management.updateMemberRole(id,member.id,'VIEWER')).role,'VIEWER');
+  await assert.rejects(management.updateMemberRole(id,member.id,'OWNER'));
+  await management.transferOwnership(id,member.id);
+  await management.removeMember(id,member.id);
+  await management.deactivateWorkspace(id);
+  const root='/api/v1/organizations/'+id;
+  assert.deepEqual(requests.map(({method,url,body})=>[method,url,body]),[
+    ['get',root+'/members',undefined],['patch',root+'/members/'+member.id,{role:'VIEWER'}],
+    ['post',root+'/transfer-ownership',{memberId:member.id}],['delete',root+'/members/'+member.id,undefined],['delete',root,undefined],
+  ]);
+});
+
+test('invitation listing uses zero-based slices and lifecycle writes use documented methods',async()=>{
+  await signedIn();
+  const id=crypto.randomUUID();
+  const invite={id:crypto.randomUUID(),email:'member@example.test',role:'ENGINEER',status:'PENDING',expiresAt:'2026-12-15T00:00:00Z'};
+  setup((config)=> config.method==='get'?{status:200,data:{items:[invite],page:1,size:20,hasNext:true}}:
+    config.method==='post'?{status:200,data:invite}:{status:204});
+  assert.equal((await management.listInvitations(id,1)).hasNext,true);
+  assert.deepEqual(requests[0].params,{page:1,size:20});
+  await management.sendInvitation(id,{email:invite.email,role:invite.role});
+  await management.resendInvitation(id,invite.id);
+  await management.revokeInvitation(id,invite.id);
+  assert.deepEqual(requests.map(({method,body})=>[method,body]),[
+    ['get',undefined],['post',{email:invite.email,role:invite.role}],['post',undefined],['delete',undefined],
+  ]);
+  assert(requests[2].url.endsWith('/'+invite.id+'/resend'));
+});
+
+test('session list and individual revocation leave non-current sessions scoped and clear the current one', async () => {
+  await signedIn();
+  const remote = crypto.randomUUID();
+  setup((config)=>config.method==='get'?{status:200,data:[{id:sid,userAgent:null,ipAddress:null,createdAt:'2026-12-12T00:00:00Z',expiresAt:'2026-12-19T00:00:00Z'}]}:{status:204});
+  assert.equal((await sessions.listSessions())[0].id,sid);
+  await sessions.revokeSession(remote,false);
+  assert.equal(useAuthStore.getState().status,'authenticated');
+  await sessions.revokeSession(sid,true);
+  assert.equal(useAuthStore.getState().status,'anonymous');
+  await signedIn();
+  setup(()=>({status:204}));
+  await sessions.revokeAllSessions();
+  assert.equal(requests[0].url,'/api/v1/auth/logout-all');
+  assert(requests[0].authorization);
+  assert.equal(useAuthStore.getState().status,'anonymous');
+});
+
+test('connection reauthentication and linking use trusted provider URLs, browser protection and one-use memory proofs',async()=>{
+  await signedIn();
+  const token='t'.repeat(43);
+  const target='https://github.com/login/oauth/authorize?state=fixture';
+  setup((config)=>config.url.endsWith('/link')||config.url.endsWith('/github/reauthenticate')?
+    {status:200,data:{authorizationUrl:target}}:{status:200,data:{reauthenticationToken:token,expiresIn:300}});
+  const proof=await connections.reauthenticatePassword('current password');
+  const mode={mode:'reauth',user:user.id,family:sid,deadline:Date.now()+60000};
+  assert.equal(await connections.startProviderReauthentication('github'),target);
+  await completeConnectionFlow('c'.repeat(43),mode);
+  assert(hasConnectionProof());
+  assert.equal(takeConnectionProof(),proof.reauthenticationToken);
+  assert.equal(takeConnectionProof(),undefined);
+  assert.equal(await connections.startProviderLink('github',proof.reauthenticationToken),target);
+  const savedAccess = useAuthStore.getState().accessToken;
+  const linked = {status:'linked',accountId:crypto.randomUUID(),provider:'github'};
+  respond = () => ({status:200,data:linked});
+  assert.deepEqual(await completeConnectionFlow('e'.repeat(43),{...mode,mode:'link'}),{mode:'link',connection:linked});
+  assert.equal(useAuthStore.getState().accessToken,savedAccess);
+  assert(requests.every((entry)=>entry.csrf==='1'));
+  assert(!requests.find((entry)=>entry.url.endsWith('/exchange')).authorization);
+  assert.throws(()=>connections.trustedAuthorizationUrl('github','https://github.com.evil.test/login/oauth/authorize'));
+  assert(![...values.values(),...tabValues.values()].some((value)=>value.includes(token)));
+  await assert.rejects(completeConnectionFlow('d'.repeat(43),{...mode,family:crypto.randomUUID()}),{status:409});
+});
+
+test('unlink sends a protected DELETE with proof and invalidates after success only',async()=>{
+  await signedIn();
+  const id=crypto.randomUUID(), token='p'.repeat(43);
+  setup(()=>({status:403}));
+  await assert.rejects(connections.unlinkConnection(id,token),{status:403});
+  assert.equal(useAuthStore.getState().status,'authenticated');
+  assert.equal(requests.length,1);
+  respond=()=>({status:204});
+  await connections.unlinkConnection(id,token);
+  assert.deepEqual(requests.at(-1).body,{reauthenticationToken:token});
+  assert.equal(requests.at(-1).csrf,'1');
+  assert.equal(useAuthStore.getState().status,'anonymous');
 });

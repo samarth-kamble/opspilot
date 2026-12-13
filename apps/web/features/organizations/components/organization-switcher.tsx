@@ -19,16 +19,16 @@ export function OrganizationSwitcher({ current, organizations, switching, onSele
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" className="min-w-0 gap-1.5 px-1.5 sm:px-2" />}
+        render={<Button variant="outline" className="h-12 w-full justify-start gap-2 border-sidebar-border bg-background px-2 group-data-[collapsible=icon]:h-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0" />}
         aria-label={`Switch workspace, current workspace ${current.name}`}
         disabled={switching}
       >
-        <Avatar size="sm" aria-hidden="true" className="hidden sm:flex">
-          {current.logo && <AvatarImage src={current.logo} alt="" referrerPolicy="no-referrer" />}
-          <AvatarFallback>{Array.from(current.name)[0]?.toUpperCase()}</AvatarFallback>
+        <Avatar aria-hidden="true" className="rounded-md after:rounded-md group-data-[collapsible=icon]:size-7">
+          {current.logo && <AvatarImage className="rounded-md" src={current.logo} alt="" referrerPolicy="no-referrer" />}
+          <AvatarFallback className="rounded-md bg-primary text-primary-foreground">{Array.from(current.name)[0]?.toUpperCase()}</AvatarFallback>
         </Avatar>
-        <span className="truncate">{current.name}</span>
-        <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate text-left group-data-[collapsible=icon]:hidden">{current.name}</span>
+        <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-56 max-w-[calc(100vw-2rem)]">
         <DropdownMenuRadioGroup value={current.id} onValueChange={onSelect}>

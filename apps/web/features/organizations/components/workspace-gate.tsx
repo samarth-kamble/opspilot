@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { OnboardingPanel } from "@/components/layouts/onboarding-panel";
 import { WorkspaceShell } from "@/components/layouts/workspace/workspace-shell";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { toApiError } from "@/lib/api/errors";
 import { useAuthStore } from "@/stores/auth-store";
 import { useActivateOrganization, useOrganizations } from "../hooks/use-organizations";
 import { activeWorkspace, isWorkspacePath, workspacePath } from "../workspace-route";
+import { WorkspaceContext as ConfirmedWorkspace } from "../workspace-context";
 import { OrganizationSwitcher } from "./organization-switcher";
 import { RequireWorkspaceSignIn } from "./require-workspace-sign-in";
 
@@ -20,7 +21,9 @@ export function WorkspaceGate({ slug, defaultOpen, children }: {
   defaultOpen: boolean;
   children: ReactNode;
 }) {
-  const destination = workspacePath(slug);
+  const pathname = usePathname();
+  const base = workspacePath(slug);
+  const destination = pathname.startsWith(base + "/") ? pathname : base;
   return (
     <RequireWorkspaceSignIn destination={isWorkspacePath(destination) ? destination : "/organizations"} fullPage>
       <WorkspaceContext slug={slug} defaultOpen={defaultOpen}>{children}</WorkspaceContext>
@@ -77,7 +80,7 @@ function WorkspaceContext({ slug, defaultOpen, children }: {
         switcher={<OrganizationSwitcher current={current} organizations={organizations} switching={activate.isPending} onSelect={(id) => void open(id)} />}
       >
         {error && <p role="alert" className="mb-4 text-sm text-critical">{error}</p>}
-        {children}
+        <ConfirmedWorkspace.Provider value={current}>{children}</ConfirmedWorkspace.Provider>
       </WorkspaceShell>
     );
   }
