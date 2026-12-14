@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { SettingsSection } from "@/components/layouts/settings/settings-section";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { SettingsDialogContent, SettingsDialogFooter, SettingsDialogHeader } from "@/components/layouts/settings/settings-dialog";
@@ -131,8 +132,7 @@ function ConfirmConnection({ provider, name, connection, methods }: {
 export function AccountConnections() {
   const query = useAccountConnections();
   return (
-    <section className="space-y-4" aria-labelledby="account-connections-heading">
-      <h2 id="account-connections-heading" className="text-lg font-semibold">Connections</h2>
+    <SettingsSection id="account-connections-heading" title="Connected accounts">
       <SettingsList label="connections" state={query.isError ? { status: "error" } : query.data
         ? { status: "ready", data: query.data } : { status: "loading" }}>
         {(methods) => <ul className="divide-y divide-border border-y border-border">
@@ -155,7 +155,7 @@ export function AccountConnections() {
           })}
         </ul>}
       </SettingsList>
-      {query.isError && <Button variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>}
-    </section>
+      {query.isError && <Button className="mt-4" variant="outline" size="sm" onClick={() => void query.refetch()}>Try again</Button>}
+    </SettingsSection>
   );
 }

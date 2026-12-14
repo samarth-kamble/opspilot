@@ -84,7 +84,7 @@ export function CredentialForm({ kind, resetToken, onComplete, onInvalidLink }: 
         {passwordIssue && <p role="alert" id="password-error" className="text-xs text-critical">{passwordIssue.message}</p>}
       </div>}
       {error && <AuthMessage error>{error}</AuthMessage>}
-      <Button type="submit" disabled={busy || (kind === 'reset-password' && !resetToken)} className="h-11 w-full">{isSubmitting ? 'Please wait…' : status === 'checking' ? 'Checking your session…' : actions[kind]}</Button>
+      <Button type="submit" disabled={busy || (kind === 'reset-password' && !resetToken)} className="h-11 w-full">{isSubmitting ? 'Please wait…' : actions[kind]}</Button>
     </form>
   );
 }

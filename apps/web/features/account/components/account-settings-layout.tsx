@@ -5,13 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { SettingsLayout } from "@/components/layouts/settings/settings-layout";
-import { ColorThemeSwitch } from "@/components/shared/color-theme-switch";
 import { Button } from "@/components/ui/button";
 import { RequireWorkspaceSignIn } from "@/features/organizations/components/require-workspace-sign-in";
 import { Spinner } from "@/components/ui/spinner";
 import { useOrganizations } from "@/features/organizations/hooks/use-organizations";
 import { activeWorkspace, workspacePath } from "@/features/organizations/workspace-route";
 import { useAuthStore } from "@/stores/auth-store";
+import { personalSettingsTabs } from "./personal-settings-tabs";
 import { accountSettingsLinks, isAccountSettingsPath, type AccountSettingsPath } from "../routes";
 
 export function AccountSettingsLayout({ children }: { children: ReactNode }) {
@@ -51,12 +51,11 @@ function AccountSettingsContent({ path, children }: { path: AccountSettingsPath;
           <Logo />
           <div className="flex items-center gap-1">
             <Button variant="ghost" nativeButton={false} render={<Link href="/organizations" />}>Workspaces</Button>
-            <ColorThemeSwitch />
           </div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-8">
-        <SettingsLayout title="Account settings" groups={[{ label: "Personal settings", links: accountSettingsLinks }]}>{children}</SettingsLayout>
+        <SettingsLayout title="Account settings" groups={[{ label: "Personal", links: personalSettingsTabs }]}>{children}</SettingsLayout>
       </main>
     </div>
   );

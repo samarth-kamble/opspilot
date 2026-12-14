@@ -71,17 +71,19 @@ function WorkspaceContext({ slug, defaultOpen, children }: {
 
   if (!query.isError && user && organizations && current?.slug === slug) {
     return (
-      <WorkspaceShell
-        overviewHref={workspacePath(current.slug)}
-        defaultOpen={defaultOpen}
-        account={user}
-        signingOut={logout.isPending}
-        onLogout={() => logout.mutate()}
-        switcher={<OrganizationSwitcher current={current} organizations={organizations} switching={activate.isPending} onSelect={(id) => void open(id)} />}
-      >
-        {error && <p role="alert" className="mb-4 text-sm text-critical">{error}</p>}
-        <ConfirmedWorkspace.Provider value={current}>{children}</ConfirmedWorkspace.Provider>
-      </WorkspaceShell>
+      <ConfirmedWorkspace.Provider value={current}>
+        <WorkspaceShell
+          overviewHref={workspacePath(current.slug)}
+          defaultOpen={defaultOpen}
+          account={user}
+          signingOut={logout.isPending}
+          onLogout={() => logout.mutate()}
+          switcher={<OrganizationSwitcher current={current} organizations={organizations} switching={activate.isPending} onSelect={(id) => void open(id)} />}
+        >
+          {error && <p role="alert" className="mb-4 text-sm text-critical">{error}</p>}
+          {children}
+        </WorkspaceShell>
+      </ConfirmedWorkspace.Provider>
     );
   }
 

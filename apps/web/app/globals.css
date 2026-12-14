@@ -60,7 +60,8 @@
   --radius-4xl: calc(var(--radius) + 12px);
 }
 
-:root {
+:root,
+.theme-preview-light {
   color-scheme: light;
   --background: #ffffff;
   --foreground: #18181b;
@@ -109,7 +110,8 @@
   --sidebar-ring: #15803d;
 }
 
-.dark {
+.dark,
+.theme-preview-dark {
   color-scheme: dark;
   --background: #09090b;
   --foreground: #fafafa;

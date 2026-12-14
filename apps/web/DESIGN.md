@@ -138,10 +138,8 @@ Use subtle borders, minimal shadows, ordinary body sizes and clear hierarchy.
 
 AppProviders uses next-themes with class-based light/dark themes, default `system`,
 system updates and color-scheme support. Its pre-hydration script sets the root
-class; hydration-warning suppression is scoped to `html` only. ThemeToggle uses
-`useTheme().setTheme('light' | 'dark' | 'system')`; render theme-dependent control
-labels only after mounting to avoid hydration mismatches. No separate theme settings page
-is created. Only the non-sensitive theme preference persists under
+class; hydration-warning suppression is scoped to `html` only. The picker in Account settings uses
+`useTheme().setTheme('light' | 'dark' | 'system')` and shows the saved choice after hydration. Only the non-sensitive theme preference persists under
 `opspilot-theme`; it is unrelated to authentication state.
 See the [next-themes App Router guidance](https://github.com/pacocoursey/next-themes#with-app).
 
@@ -245,13 +243,10 @@ Ops and Pilot; do not substitute a generic icon.
 
 The supplied 19.44-second reference was inspected through Video Understanding,
 including dense samples of the login/signup transition around 1.25–1.58 seconds.
-It shows a brief crossfade and vertical recentering. Native View Transitions capture
-only `auth-content`, animate its bounds and fade/translate content over 240ms with
-an approximated ease-out curve; this is not a recovered source animation value.
-The shared shell stays mounted. Browsers without the API use template entry CSS;
-reduced motion bypasses native transitions and removes CSS animation. No Motion
-dependency, frozen-router internals, screenshot cloning or looping diagram animation
-is used. Keyboard navigation and browser back/forward retain normal Next behavior;
+It shows a brief crossfade and vertical recentering. The shared shell stays mounted.
+The form uses one short CSS entry animation on route changes. Reduced motion
+disables the animation. Keyboard navigation and browser back/forward retain normal
+Next behavior;
 full browser interaction remains to be verified where automation is available.
 
 These screens now use actual API results. Preview selectors and mock-success
@@ -346,17 +341,20 @@ retain keyboard navigation, focus and a skip link. Define destinations centrally
 in `components/layouts/workspace/navigation.ts`. Keep unavailable destinations
 disabled until their feature exists.
 
-Place the workspace switcher beneath the wordmark, and keep page breadcrumbs,
-theme and account controls in the header. Use the available width beside the
+Place the workspace switcher beneath the wordmark and the account menu in the
+sidebar footer. The workspace header contains breadcrumbs and a keyboard-accessible
+search for implemented workspace pages. Keep theme selection in the Account tab.
+Use the available width beside the
 sidebar with responsive content gutters. Settings use horizontal navigation and
 aligned form rows. Settings dialogs share consistent insets and a separate
 action footer, with scrolling for short viewports.
 
-Workspace and personal settings share horizontal navigation inside the confirmed
-workspace shell. When a workspace is active, existing account links resolve to
+Settings groups workspace and personal pages into separate icon tab strips inside
+the confirmed workspace shell. Personal has Account, Security and Session. Account
+contains profile, verification, password recovery and theme controls. Security
+contains connected accounts. When a workspace is active, existing account links resolve to
 the equivalent settings tab. Account settings remain accessible without a workspace.
-Use 40px action buttons and section rows that stack on small screens. The workspace
-theme switch offers Light and Dark and reflects the resolved theme before selection.
+Use 40px action buttons and section rows that stack on small screens. The Appearance picker shows Light, Dark and System previews and marks the saved choice.
 Match workspace control visibility to Identity permissions. Keep queries scoped
 to the account and active workspace. Revalidate organization membership after
 changes and replace the route after a confirmed slug update.

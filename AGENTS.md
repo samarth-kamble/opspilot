@@ -826,7 +826,7 @@ CLAUDE instruction references were preserved.
 
 `apps/web/app/(auth)` implements login, register, forgot-password, reset-password,
 verify-email and oauth/callback with thin route files. Shared PasswordInput,
-ThemeToggle, owl/text Logo, AuthLayout and conceptual InfrastructureVisual live
+The owl/text Logo, AuthLayout and conceptual InfrastructureVisual live
 under root components. Authentication-only components and advisory input validation
 live in `features/auth`. Use OwlMark, based on the existing green owl in OpsPilot Architecture Overview.png,
 between Ops and Pilot. Do not substitute generic icons. Do not use OTP for verification, add a
@@ -839,9 +839,8 @@ centered compact form and persistent header/footer/branding adapt its structure.
 The branding uses semantic dark Zinc/green tokens, with no gradient, fake metrics,
 telemetry or product screenshots. Hide the panel below lg; allow forms to scroll
 on small/short viewports. The shared layout stays mounted during auth navigation.
-Native View Transitions animate content bounds/opacity/transforms at an approximate
-240ms ease-out, with a CSS entry fallback and reduced-motion bypass. Source easing
-cannot be recovered exactly from the recording. No animation dependency was added.
+A short CSS entry animation fades and moves the incoming form. Reduced-motion
+preferences disable it. The animation uses no external dependency.
 
 All actions are explicitly UI-only. Valid submissions send nothing and do not
 simulate login. Verification/reset/callback selectors preview presentation states,
@@ -945,13 +944,16 @@ follow their existing rules.
 The nested `/workspace/[organizationSlug]` route renders Overview after the
 authenticated workspace list and active session agree on its ID and role.
 Explicit workspace switches reuse the existing activation and cache coordination.
-The shared shadcn shell provides sidebar navigation, breadcrumb, account menu and
-theme control. Overview and Settings are enabled. See DESIGN.md for layout conventions.
+The shared shadcn shell provides sidebar navigation and an account menu in the
+sidebar footer. The header contains breadcrumbs and workspace page search. Theme
+selection lives in the Account tab and offers Light, Dark and System previews. See DESIGN.md for layout conventions.
 
 ## Settings (OP-05.8.6)
 
 Workspace Settings contains General, Members and Invitations under the verified
-workspace shell alongside Account, Security, Sessions, Connections and Appearance.
+workspace shell alongside the Personal tabs Account, Security and Session.
+Account contains profile, verification, password recovery and theme controls.
+Security contains connected accounts.
 Signed-in `/account` links resolve to the matching settings tab when a workspace
 is active and remain available without a workspace. Settings
 calls use the existing Gateway contracts. Scope queries to the current account

@@ -3,31 +3,32 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
 import {
-  Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarHeader,
-  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarTrigger, useSidebar,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 import { workspaceNavigation } from "./navigation";
 
-export function WorkspaceSidebar({ overviewHref, switcher }: { overviewHref: string; switcher: ReactNode }) {
+export function WorkspaceSidebar({ overviewHref, switcher, footer }: { overviewHref: string; switcher: ReactNode; footer: ReactNode }) {
   const pathname = usePathname();
-  const { open, setOpenMobile } = useSidebar();
+  const { setOpenMobile } = useSidebar();
 
   return (
     <Sidebar collapsible="icon" className="h-dvh border-sidebar-border">
       <SidebarHeader className="shrink-0 gap-3 border-b border-sidebar-border px-3 pt-0 pb-3 group-data-[collapsible=icon]:px-2">
-        <div className="flex h-14 items-center justify-between gap-2 px-1 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-3">
+        <div className="relative flex h-14 items-center justify-center">
           <Logo
             href={overviewHref}
             className="rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:[&>span]:hidden"
             onNavigate={() => setOpenMobile(false)}
           />
-          <SidebarTrigger
-            aria-label={open ? "Collapse sidebar" : "Expand sidebar"} aria-expanded={open}
-            className="hidden shrink-0 text-muted-foreground md:inline-flex"
-          />
-          <SidebarTrigger aria-label="Close navigation" className="md:hidden" />
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Close navigation"
+            className="absolute right-0 text-muted-foreground md:hidden" onClick={() => setOpenMobile(false)}>
+            <X aria-hidden="true" />
+          </Button>
         </div>
         {switcher}
       </SidebarHeader>
@@ -70,6 +71,9 @@ export function WorkspaceSidebar({ overviewHref, switcher }: { overviewHref: str
           ))}
         </nav>
       </SidebarContent>
+      <SidebarFooter className="shrink-0 border-t border-sidebar-border p-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
+        {footer}
+      </SidebarFooter>
     </Sidebar>
   );
 }

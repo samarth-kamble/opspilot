@@ -15,69 +15,23 @@ import {
 
 const Navigation = createContext<((href: string) => void) | null>(null);
 
-/** Capture only the content slot; the route-group layout and branding stay mounted. */
 export function AuthNavigationProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const pending = useRef<{ path: string; finish: () => void } | null>(null);
-  const active = useRef<ViewTransition | null>(null);
+  const pending = useRef<string | null>(null);
 
   useEffect(() => {
-    if (pending.current?.path === pathname) {
-      pending.current.finish();
-      pending.current = null;
-      document.getElementById("auth-heading")?.focus({ preventScroll: true });
-    }
+    if (pending.current !== pathname) return;
+    pending.current = null;
+    const content = document.getElementById("auth-content");
+    if (content) content.scrollTop = 0;
+    document.getElementById("auth-heading")?.focus({ preventScroll: true });
   }, [pathname]);
-
-  useEffect(
-    () => () => {
-      pending.current?.finish();
-      active.current?.skipTransition();
-      delete document.documentElement.dataset.authTransition;
-    },
-    [],
-  );
 
   function navigate(href: string) {
     if (href === pathname) return;
-    if (
-      !document.startViewTransition ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      router.push(href);
-      return;
-    }
-    pending.current?.finish();
-    active.current?.skipTransition();
-    document.documentElement.dataset.authTransition = "active";
-    const transition = document.startViewTransition(
-      () =>
-        new Promise<void>((resolve) => {
-          // A failed or interrupted navigation must not leave a frozen snapshot overlay.
-          const timeout = window.setTimeout(resolve, 2000);
-          pending.current = {
-            path: href,
-            finish: () => {
-              window.clearTimeout(timeout);
-              resolve();
-            },
-          };
-          router.push(href);
-        }),
-    );
-    active.current = transition;
-    void transition.ready.catch(() => {
-      /* Unsupported capture falls back to normal navigation. */
-    });
-    void transition.finished
-      .catch(() => {})
-      .finally(() => {
-        if (active.current === transition) {
-          delete document.documentElement.dataset.authTransition;
-          active.current = null;
-        }
-      });
+    pending.current = href;
+    router.push(href);
   }
 
   return <Navigation.Provider value={navigate}>{children}</Navigation.Provider>;

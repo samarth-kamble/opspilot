@@ -9,8 +9,8 @@ export function InfrastructureVisual() {
         <path d="M280 90v280 M40 230v40l240 140 240-140v-40" strokeDasharray="3 5" />
       </g>
       <g fill="none" className="stroke-primary" strokeWidth="1.5">
-        <path d="M160 210 280 280 400 210 M280 280v-130 M160 210v-36 M400 210v-36" />
-        <circle cx="280" cy="280" r="4" className="fill-primary" />
+        <path className="auth-topology-link" pathLength={1} d="M160 210 280 280 400 210 M280 280v-130 M160 210v-36 M400 210v-36" />
+        <circle cx="280" cy="280" r="4" className="auth-topology-junction fill-primary" />
       </g>
       {[
         { x: 120, y: 146, label: "GATEWAY", accent: false },

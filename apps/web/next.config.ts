@@ -1,6 +1,17 @@
 import type { NextConfig } from "next";
+import { accountSettingsLinks, mergedAccountSections } from "./features/account/routes";
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    const workspace = "/workspace/:organizationSlug/settings";
+    return accountSettingsLinks.flatMap(({ section, href }) =>
+      Object.entries(mergedAccountSections).filter(([, target]) => target === section)
+        .flatMap(([previous]) => [
+          { source: `/account/${previous}`, destination: href, permanent: false },
+          { source: `${workspace}/${previous}`, destination: `${workspace}/${section}`, permanent: false },
+        ]),
+    );
+  },
   /* config options here */
   experimental: {
     agentFeedback: true,

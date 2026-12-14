@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { Logo } from "@/components/brand/logo";
 import { InfrastructureVisual } from "@/components/brand/infrastructure-visual";
-import { ThemeToggle } from "@/components/shared/theme-toggle";
 
 export function AuthLayout({ children, headerAction }: { children: ReactNode; headerAction: ReactNode }) {
   return (
@@ -19,7 +18,6 @@ export function AuthLayout({ children, headerAction }: { children: ReactNode; he
           </div>
           <footer className="flex shrink-0 items-center justify-between gap-4 text-xs text-muted-foreground">
             <span>© OpsPilot</span>
-            <ThemeToggle />
           </footer>
         </section>
         <aside className="dark hidden min-h-0 min-w-0 flex-col justify-between overflow-y-auto bg-background px-8 py-9 text-foreground lg:flex lg:rounded-r-[calc(var(--radius-md)-2px)] xl:px-12 xl:py-12" aria-label="About OpsPilot">

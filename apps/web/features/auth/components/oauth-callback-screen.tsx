@@ -36,7 +36,7 @@ export function OAuthCallbackScreen() {
         void completeConnectionFlow(code, flow).then(() => {
           clearConnectionFlow();
           void queryClient.invalidateQueries({ queryKey: accountConnectionsKey });
-          router.replace("/account/connections");
+          router.replace("/account/security");
         }).catch((error) => {
           setManagementError(toApiError(error).message);
           clearConnectionFlow();
@@ -49,7 +49,7 @@ export function OAuthCallbackScreen() {
   if (management || managementError) {
     const failed = !!managementError || ["invalid", "missing", "cancelled"].includes(link.status);
     return <AuthScreen title={failed ? "Couldn’t complete the connection request" : "Completing connection request"} icon={failed ? "error" : "key"}
-      footer={failed && <AuthLink href="/account/connections" onClick={clearConnectionFlow} className="font-medium text-primary underline-offset-4 hover:underline">Back to connections</AuthLink>}>
+      footer={failed && <AuthLink href="/account/security" onClick={clearConnectionFlow} className="font-medium text-primary underline-offset-4 hover:underline">Back to security</AuthLink>}>
       {failed ? <AuthMessage error>{managementError || "This request was cancelled or has expired."}</AuthMessage>
         : <p role="status" className="text-center text-sm text-muted-foreground">Please wait…</p>}
     </AuthScreen>;

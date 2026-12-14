@@ -1,4 +1,4 @@
-import { accountSettingsLinks } from "@/features/account/routes";
+import { accountSettingsLinks, mergedAccountSections } from "@/features/account/routes";
 import type { Organization } from "./types/contracts";
 
 export type WorkspacePath = `/workspace/${string}`;
@@ -19,7 +19,9 @@ export function isWorkspacePath(path: string): path is WorkspacePath {
   if (segments[0] !== "" || segments[1] !== "workspace" || slug.length > 100 ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
   return segments.length === 3 || (segments[3] === "settings" &&
-    (segments.length === 4 || (segments.length === 5 && workspaceSettingsSections.some(({ section }) => section === segments[4]))));
+    (segments.length === 4 || (segments.length === 5 &&
+      (workspaceSettingsSections.some(({ section }) => section === segments[4]) ||
+        Object.hasOwn(mergedAccountSections, segments[4])))));
 }
 
 export function activeWorkspace(
