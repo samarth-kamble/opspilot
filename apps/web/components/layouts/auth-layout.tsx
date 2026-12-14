@@ -23,15 +23,10 @@ export function AuthLayout({ children, headerAction }: { children: ReactNode; he
           </footer>
         </section>
         <aside className="dark hidden min-h-0 min-w-0 flex-col justify-between overflow-y-auto bg-background px-8 py-9 text-foreground lg:flex lg:rounded-r-[calc(var(--radius-md)-2px)] xl:px-12 xl:py-12" aria-label="About OpsPilot">
-          <div>
-            <p className="mb-6 font-mono text-xs tracking-widest text-muted-foreground">OPSPILOT / ENGINEERING SYSTEMS</p>
-            <h2 className="max-w-md text-[clamp(1.75rem,2.5vw,2.5rem)] leading-[1.15] font-medium tracking-tight">Distributed systems.<br />Clear boundaries.</h2>
-            <p className="mt-5 max-w-xs text-sm leading-6 text-muted-foreground">An incident management platform for engineering and DevOps teams.</p>
-          </div>
+          <h2 className="max-w-md text-[clamp(1.75rem,2.5vw,2.5rem)] leading-[1.15] font-medium tracking-tight">Incident management for engineering teams</h2>
           <div className="relative -mx-4 my-8 min-h-0 flex-1 xl:-mx-6"><InfrastructureVisual /></div>
           <div className="border-t border-border pt-6">
-            <p className="text-sm text-foreground">A foundation for the work ahead.</p>
-            <p className="mt-2 max-w-sm text-xs leading-5 text-muted-foreground">Platform features are in active development. The diagram above is conceptual, not live system status.</p>
+            <p className="text-xs leading-5 text-muted-foreground">Illustrative architecture diagram</p>
           </div>
         </aside>
       </div>
