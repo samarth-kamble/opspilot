@@ -1,6 +1,19 @@
 spring:
   application:
     name: monitoring-service
+  datasource:
+    url: ${MONITORING_DB_URL:jdbc:postgresql://localhost:5432/opspilot_monitoring}
+    username: ${MONITORING_DB_USER}
+    password: ${MONITORING_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    clean-disabled: true
 
 server:
   port: 8082

@@ -7,15 +7,14 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.opspilot.monitoring.support.MonitoringPostgresTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class MonitoringServiceApplicationTests {
+class MonitoringServiceApplicationTests extends MonitoringPostgresTest {
 
     @LocalServerPort
     private int port;

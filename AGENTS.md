@@ -8,8 +8,9 @@ correlation, evidence collection, AI investigation, recovery recommendations,
 human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
-Current phase: Phase 2, Identity Service implementation on the independent
-microservices foundation. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
+Current phase: Phase 3, Monitoring Service persistence on the independent
+microservices foundation. Phase 2 Identity and Gateway implementation passed
+local verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
 services. Each has its own entry point, YAML configuration, executable JAR plugin
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
@@ -965,3 +966,22 @@ checks the originating user and logical session before exchanging a management
 code. Tab storage holds routing metadata only. Proofs stay in memory and are
 one-use. Serialize operations that revoke the current session with the existing
 refresh lock, and clear private state on confirmed revocation.
+
+## Monitoring persistence (OP-06.1)
+
+Monitoring listens on port 8082 and owns the dedicated PostgreSQL database
+`opspilot_monitoring`. Export `MONITORING_DB_USER`, `MONITORING_DB_PASSWORD`
+and optionally `MONITORING_DB_URL`. Provision with
+`sh infrastructure/docker/postgres/provision-monitoring.sh` from the repository
+root against the existing PostgreSQL Compose service. Use a separate application
+role. Flyway owns DDL and Hibernate validates the schema.
+
+Keep persistence under the Monitoring `service`, `healthcheck` and
+`healthstate` feature packages. Use organization-scoped resource queries and
+composite foreign keys. The due-check query is an internal discovery read with a
+100-row limit. It does not reserve checks. Identity-owned organization and user
+UUIDs remain scalar references across databases.
+
+See [ADR 0012](docs/adr/0012-monitoring-persistence-foundation.md) for constraints,
+indexes, provisioning and the SSRF controls required before any outbound checks.
+This milestone introduces no API, scheduling or network requests.
