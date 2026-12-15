@@ -118,7 +118,19 @@ public class ServiceHealthState {
     }
 
     public void changeStatus(HealthStatus status, Instant changedAt) {
-        this.status = status;
-        this.statusChangedAt = changedAt;
+        if (this.status != status) {
+            this.status = status;
+            this.statusChangedAt = changedAt;
+        }
+    }
+
+    public void resetObservations(HealthStatus status, Instant now) {
+        changeStatus(status, now);
+        consecutiveFailures = 0;
+        consecutiveSuccesses = 0;
+        lastCheckedAt = null;
+        lastSuccessAt = null;
+        lastFailureAt = null;
+        lastResponseTimeMs = null;
     }
 }

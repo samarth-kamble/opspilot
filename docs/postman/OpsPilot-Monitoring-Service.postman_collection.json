@@ -1,0 +1,794 @@
+{
+  "info": {
+    "name": "OpsPilot Monitoring Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "OP-06.2 uses the direct local Monitoring port. Public Gateway routing is deferred to OP-06.5. Obtain a tenant-active Bearer token from the Identity collection. Tokens stay unset in this export. Use disposable workspaces and services. Choose a unique serviceSlug before registration and keep it for the duplicate test. Endpoint examples are stored as configuration and are never contacted."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8082",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "viewerAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "engineerAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "foreignAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "revokedAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "serviceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "serviceSlug",
+      "value": "postman-monitoring-demo",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Service management",
+      "item": [
+        {
+          "name": "Register service",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "As OWNER, ADMIN or ENGINEER, create a service and its initial UNKNOWN health state.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Disposable monitoring API\",\n  \"slug\": \"{{serviceSlug}}\",\n  \"description\": \"Local API fixture\",\n  \"environment\": \"TEST\",\n  \"serviceType\": \"HTTP_API\",\n  \"baseUrl\": \"https://service.example.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 201\", () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  const service = pm.response.json();",
+                  "  pm.collectionVariables.set(\"serviceId\", service.id);",
+                  "  pm.test(\"Location identifies the service\", () => pm.expect(pm.response.headers.get(\"Location\")).to.eql(\"/api/v1/services/\" + service.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List services",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services?page=0&size=20&search=monitoring&environment=TEST&serviceType=HTTP_API&status=UNKNOWN",
+            "description": "Tenant-scoped active services. Search and filters are optional. includeInactive=true also includes inactive services.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get service",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}",
+            "description": "Read a service in the selected workspace.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update service",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}",
+            "description": "Omitted fields stay unchanged. Null clears description or baseUrl.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Updated local API\",\n  \"description\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Health checks and history",
+      "item": [
+        {
+          "name": "Configure health check",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health-check",
+            "description": "Create or update settings. Omitted fields retain their current values after creation.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpointUrl\": \"https://service.example.test/health\",\n  \"method\": \"GET\",\n  \"expectedStatusMin\": 200,\n  \"expectedStatusMax\": 299,\n  \"intervalSeconds\": 30,\n  \"timeoutMs\": 5000,\n  \"failureThreshold\": 3,\n  \"recoveryThreshold\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get health check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health-check",
+            "description": "Read the saved monitoring configuration.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pause monitoring",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/pause",
+            "description": "Pause monitoring and clear its due time.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume monitoring",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/resume",
+            "description": "Resume an active service with a valid existing health check.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get health state",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health",
+            "description": "Read status, recent timestamps and consecutive counters.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get history",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health/history?page=0&size=20",
+            "description": "Read newest first. Optional ISO-8601 from/to bounds select a range of up to 90 days. No outbound checks run in this milestone.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Negative security and validation",
+      "item": [
+        {
+          "name": "Missing bearer",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "Authenticated requests only.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid bearer",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "Malformed access tokens are denied.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoked bearer",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "Set revokedAccessToken to a previously valid token with a revoked session.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{revokedAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cross-tenant service",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}",
+            "description": "Use a valid token with a different active workspace.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{foreignAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Viewer registration denied",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "Viewer credentials are read-only.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Disposable monitoring API\",\n  \"slug\": \"{{serviceSlug}}\",\n  \"description\": \"Local API fixture\",\n  \"environment\": \"TEST\",\n  \"serviceType\": \"HTTP_API\",\n  \"baseUrl\": \"https://service.example.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{viewerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Engineer deactivation denied",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}",
+            "description": "Use an ENGINEER token in the selected workspace.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-OpsPilot-Role",
+                "value": "OWNER"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{engineerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsafe target rejected",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health-check",
+            "description": "Preliminary validation rejects an IP literal without contacting it.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpointUrl\": \"http://127.0.0.1/health\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid status range",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health-check",
+            "description": "The minimum may not exceed the maximum.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpointUrl\": \"https://service.example.test/health\",\n  \"method\": \"GET\",\n  \"expectedStatusMin\": 300,\n  \"expectedStatusMax\": 299,\n  \"intervalSeconds\": 30,\n  \"timeoutMs\": 5000,\n  \"failureThreshold\": 3,\n  \"recoveryThreshold\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Client-supplied tenant rejected",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}",
+            "description": "Client-controlled tenant fields are rejected.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organizationId\": \"00000000-0000-0000-0000-000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown endpoint denied",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/private/unknown",
+            "description": "Unknown application paths are denied.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate slug",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "Use the same serviceSlug as the registered service in this workspace.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Disposable monitoring API\",\n  \"slug\": \"{{serviceSlug}}\",\n  \"description\": \"Local API fixture\",\n  \"environment\": \"TEST\",\n  \"serviceType\": \"HTTP_API\",\n  \"baseUrl\": \"https://service.example.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Destructive actions (disposable services only)",
+      "item": [
+        {
+          "name": "Deactivate service",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/services/{{serviceId}}",
+            "description": "OWNER and ADMIN only. Soft-deactivates the service and retains history. Repeating the request returns 204.",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

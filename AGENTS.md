@@ -985,3 +985,18 @@ UUIDs remain scalar references across databases.
 See [ADR 0012](docs/adr/0012-monitoring-persistence-foundation.md) for constraints,
 indexes, provisioning and the SSRF controls required before any outbound checks.
 This milestone introduces no API, scheduling or network requests.
+
+## Monitoring management APIs (OP-06.2)
+
+Monitoring provides tenant-scoped service, configuration and health APIs at
+`/api/v1/services` on port 8082. It validates Identity RS256 JWTs and requires a
+live Identity session check for application requests. Set a distinct
+`IDENTITY_MONITORING_SERVICE_TOKEN` in both services and keep it out of client
+configuration. Monitoring does not receive the Gateway's privilege to assert
+client-IP metadata. Public Gateway routing is deferred to OP-06.5.
+
+Use the existing OWNER, ADMIN, ENGINEER and VIEWER roles. Scope every resource
+access to the authenticated organization. Serialize management changes using
+the service-row lock before modifying configuration or current health state.
+See [ADR 0013](docs/adr/0013-monitoring-service-management-api.md) for contracts,
+lifecycle rules and the SSRF protections required before outbound execution.

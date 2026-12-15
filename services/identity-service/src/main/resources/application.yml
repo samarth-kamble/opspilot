@@ -40,6 +40,7 @@ management:
 identity:
   gateway:
     service-token: ${IDENTITY_GATEWAY_SERVICE_TOKEN:}
+    monitoring-token: ${IDENTITY_MONITORING_SERVICE_TOKEN:}
   oauth:
     frontend-url: ${IDENTITY_OAUTH_FRONTEND_URL:http://localhost:3000/oauth/callback}
     state-seconds: ${IDENTITY_OAUTH_STATE_SECONDS:300}

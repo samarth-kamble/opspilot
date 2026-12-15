@@ -15,8 +15,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("local-dev")
 class GatewaySessionValidationIntegrationTests extends PostgresIntegrationTest {
     static final String SERVICE = "synthetic-gateway-test-credential-32-characters";
+    static final String MONITORING = "synthetic-monitoring-test-credential-32-characters";
     static final String PATH = "/internal/v1/identity/sessions/validate";
-    @DynamicPropertySource static void properties(DynamicPropertyRegistry p) { p.add("identity.gateway.service-token", () -> SERVICE); }
+    @DynamicPropertySource static void properties(DynamicPropertyRegistry p) {
+        p.add("identity.gateway.service-token", () -> SERVICE);
+        p.add("identity.gateway.monitoring-token", () -> MONITORING);
+    }
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
     @Autowired JsonMapper json;
@@ -68,5 +72,18 @@ class GatewaySessionValidationIntegrationTests extends PostgresIntegrationTest {
         Auth gateway = login("X-OpsPilot-Service-Credential", SERVICE, "X-OpsPilot-Client-IP", "192.0.2.10");
         assertThat(jdbc.queryForObject("SELECT host(ip_address) FROM sessions WHERE user_id = ?", String.class, gateway.user())).isEqualTo("192.0.2.10");
         assertThat(call(PATH, "{}", "X-OpsPilot-Service-Credential", SERVICE, "X-OpsPilot-Client-IP", "evil.example", "Authorization", "Bearer " + gateway.token()).statusCode()).isEqualTo(400);
+    }
+
+    @Test void monitoringCredentialIsRestrictedToBearerSessionValidation() throws Exception {
+        Auth auth = login();
+        String credential = "X-OpsPilot-Service-Credential";
+        String bearer = "Bearer " + auth.token();
+        assertThat(call(PATH, "{}", credential, MONITORING).statusCode()).isEqualTo(401);
+        assertThat(call(PATH, "{}", credential, MONITORING, "Authorization", bearer,
+                "X-OpsPilot-Client-IP", "ignored.invalid").statusCode()).isEqualTo(204);
+        assertThat(call("/api/v1/auth/logout-all", "{}", credential, MONITORING,
+                "Authorization", bearer).statusCode()).isEqualTo(403);
+        jdbc.update("UPDATE sessions SET revoked_at = now() WHERE user_id = ?", auth.user());
+        assertThat(call(PATH, "{}", credential, MONITORING, "Authorization", bearer).statusCode()).isEqualTo(401);
     }
 }

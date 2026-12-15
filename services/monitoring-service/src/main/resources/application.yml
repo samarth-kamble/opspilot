@@ -1,6 +1,9 @@
 spring:
   application:
     name: monitoring-service
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   datasource:
     url: ${MONITORING_DB_URL:jdbc:postgresql://localhost:5432/opspilot_monitoring}
     username: ${MONITORING_DB_USER}
@@ -15,8 +18,16 @@ spring:
     enabled: true
     clean-disabled: true
 
+monitoring:
+  identity:
+    base-url: ${MONITORING_IDENTITY_URL:http://localhost:8081}
+    issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
+    audience: ${IDENTITY_JWT_AUDIENCE:opspilot-api}
+    service-token: ${IDENTITY_MONITORING_SERVICE_TOKEN:}
+
 server:
   port: 8082
+  forward-headers-strategy: none
 
 management:
   endpoints:

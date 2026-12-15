@@ -101,4 +101,14 @@ public class MonitoredService extends CreatedUpdatedEntity {
     public void setActive(boolean active) {
         this.active = active;
     }
+
+    public void updateDetails(String name, String slug, String description, ServiceEnvironment environment,
+            ServiceType serviceType, String baseUrl) {
+        this.name = name;
+        this.slug = slug;
+        this.description = description;
+        this.environment = environment;
+        this.serviceType = serviceType;
+        this.baseUrl = baseUrl;
+    }
 }

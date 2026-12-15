@@ -9,11 +9,13 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import com.opspilot.monitoring.support.MonitoringPostgresTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@TestPropertySource(properties = "monitoring.identity.service-token=")
 class MonitoringServiceApplicationTests extends MonitoringPostgresTest {
 
     @LocalServerPort
@@ -41,5 +43,15 @@ class MonitoringServiceApplicationTests extends MonitoringPostgresTest {
                 .uri(URI.create("http://localhost:" + port + "/actuator/" + endpoint))
                 .timeout(Duration.ofSeconds(5)).GET().build();
         return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void missingIdentityCredentialFailsClosedWithoutCallingIdentity() throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/services"))
+                .timeout(Duration.ofSeconds(5)).header("Authorization", "Bearer fixture").GET().build();
+        try (var client = HttpClient.newHttpClient()) {
+            var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(503);
+        }
     }
 }

@@ -25,9 +25,17 @@ public class TrustedGatewayRequestFilter extends OncePerRequestFilter {
         var values = Collections.list(request.getHeaders("X-OpsPilot-Service-Credential"));
         boolean internal = request.getServletPath().startsWith("/internal/");
         if (values.isEmpty() && !internal) { chain.doFilter(request, response); return; }
+        boolean monitoringValidation = "POST".equals(request.getMethod())
+                && "/internal/v1/identity/sessions/validate".equals(request.getServletPath())
+                && matches(properties.monitoringToken(), values);
+        if (monitoringValidation) {
+            if (!local && !request.isSecure()) { reject(response, 403); return; }
+            // Monitoring may validate a session but may never assert a client IP.
+            chain.doFilter(request, response);
+            return;
+        }
         if (properties.serviceToken().isEmpty()) { reject(response, 503); return; }
-        boolean valid = values.size() == 1 && MessageDigest.isEqual(properties.serviceToken().getBytes(StandardCharsets.UTF_8),
-                values.getFirst().getBytes(StandardCharsets.UTF_8));
+        boolean valid = matches(properties.serviceToken(), values);
         if (!valid || (!local && !request.isSecure())) { reject(response, 403); return; }
         var ips = Collections.list(request.getHeaders("X-OpsPilot-Client-IP"));
         if (ips.isEmpty()) { chain.doFilter(request, response); return; }
@@ -37,6 +45,10 @@ public class TrustedGatewayRequestFilter extends OncePerRequestFilter {
             @Override public String getRemoteAddr() { return ip; }
             @Override public String getRemoteHost() { return ip; }
         }, response);
+    }
+    private boolean matches(String credential, java.util.List<String> values) {
+        return !credential.isEmpty() && values.size() == 1 && MessageDigest.isEqual(
+                credential.getBytes(StandardCharsets.UTF_8), values.getFirst().getBytes(StandardCharsets.UTF_8));
     }
     private boolean numericIp(String ip) {
         if (ip.length() > 45) return false;
