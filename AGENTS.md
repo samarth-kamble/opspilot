@@ -1000,3 +1000,17 @@ access to the authenticated organization. Serialize management changes using
 the service-row lock before modifying configuration or current health state.
 See [ADR 0013](docs/adr/0013-monitoring-service-management-api.md) for contracts,
 lifecycle rules and the SSRF protections required before outbound execution.
+
+## HTTP health check executor (OP-06.3A)
+
+Monitoring's internal WebClient executor resolves and validates outbound destinations
+before pinning each socket to an approved address. Keep the validated hostname
+for HTTP Host, TLS SNI and certificate verification. The executor uses fresh
+connections, rejects redirects and limits concurrent observations. The
+development allowlist is empty by default and permits only exact loopback
+host/port pairs in the explicit `local-dev` or `test` profile.
+
+See [ADR 0014](docs/adr/0014-monitoring-http-health-check-executor.md) for the
+deadline, address policy and error classification. Future scheduler work must
+fence results across configuration changes and distinguish target failures from
+internal or security outcomes.

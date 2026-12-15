@@ -19,6 +19,8 @@ spring:
     clean-disabled: true
 
 monitoring:
+  checks:
+    development-allowlist: ${MONITORING_CHECK_DEVELOPMENT_ALLOWLIST:}
   identity:
     base-url: ${MONITORING_IDENTITY_URL:http://localhost:8081}
     issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
@@ -28,6 +30,11 @@ monitoring:
 server:
   port: 8082
   forward-headers-strategy: none
+
+logging:
+  level:
+    reactor.netty.http.client: "OFF"
+    org.springframework.web.reactive.function.client.ExchangeFunctions: "OFF"
 
 management:
   endpoints:
