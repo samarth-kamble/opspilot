@@ -10,6 +10,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 
 public interface HealthCheckResultRepository extends JpaRepository<HealthCheckResult, UUID> {
+    boolean existsByExecutionId(UUID executionId);
+
     List<HealthCheckResult> findTop100ByOrganizationIdAndServiceIdOrderByCheckedAtDescIdDesc(
             UUID organizationId, UUID serviceId);
 

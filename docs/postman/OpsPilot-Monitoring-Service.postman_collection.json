@@ -339,7 +339,7 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/v1/services/{{serviceId}}/health/history?page=0&size=20",
-            "description": "Read newest first. Optional ISO-8601 from/to bounds select a range of up to 90 days. No outbound checks run in this milestone.",
+            "description": "Read newest first. Optional ISO-8601 from/to bounds select a range of up to 90 days. Use outcomeKind to distinguish target failures from internal failures and security rejections. Legacy records do not have an executionId or configurationRevision.",
             "header": [
               {
                 "key": "Accept",

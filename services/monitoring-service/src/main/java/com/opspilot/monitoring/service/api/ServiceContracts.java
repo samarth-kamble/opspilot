@@ -107,10 +107,13 @@ public final class ServiceContracts {
     }
 
     public record ResultView(UUID id, UUID serviceId, UUID healthCheckConfigId, boolean success,
-            Integer statusCode, Long responseTimeMs, HealthCheckErrorType errorType, Instant checkedAt) {
+            Integer statusCode, Long responseTimeMs, HealthCheckErrorType errorType, Instant checkedAt,
+            com.opspilot.monitoring.healthcheck.execution.HealthCheckOutcome.Kind outcomeKind,
+            UUID executionId, Long configurationRevision) {
         public static ResultView from(HealthCheckResult result) {
             return new ResultView(result.getId(), result.getServiceId(), result.getHealthCheckConfigId(),
-                    result.isSuccess(), result.getStatusCode(), result.getResponseTimeMs(), result.getErrorType(), result.getCheckedAt());
+                    result.isSuccess(), result.getStatusCode(), result.getResponseTimeMs(), result.getErrorType(),
+                    result.getCheckedAt(), result.getOutcomeKind(), result.getExecutionId(), result.getConfigurationRevision());
         }
     }
 

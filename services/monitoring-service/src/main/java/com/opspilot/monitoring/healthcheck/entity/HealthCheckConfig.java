@@ -51,6 +51,17 @@ public class HealthCheckConfig extends CreatedUpdatedEntity {
     @Column(name = "next_check_at")
     private Instant nextCheckAt;
 
+    @Column(nullable = false)
+    private long revision = 1;
+
+    public long getRevision() {
+        return revision;
+    }
+
+    public void advanceRevision() {
+        revision = Math.incrementExact(revision);
+    }
+
     protected HealthCheckConfig() {
     }
 

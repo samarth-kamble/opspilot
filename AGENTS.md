@@ -1014,3 +1014,15 @@ See [ADR 0014](docs/adr/0014-monitoring-http-health-check-executor.md) for the
 deadline, address policy and error classification. Future scheduler work must
 fence results across configuration changes and distinguish target failures from
 internal or security outcomes.
+
+## Health observation persistence (OP-06.3B)
+
+Use the pure Monitoring health state machine to apply target outcomes. Internal
+failures and security rejections go into diagnostic history without changing
+target availability. Completed observations carry the configuration revision
+captured at execution start. Processing takes the same tenant-scoped service row
+lock as management, fences stale revisions and ordering, and commits history
+and state together. Reuse the same execution UUID when retrying persistence.
+See [ADR 0015](docs/adr/0015-monitoring-health-observations.md) for timestamp,
+legacy history and duplicate semantics. Scheduling and alert publication remain
+future work.

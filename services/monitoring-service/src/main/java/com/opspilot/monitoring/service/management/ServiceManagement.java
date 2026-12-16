@@ -108,7 +108,7 @@ public class ServiceManagement {
         var service = lock(tenant, id);
         if (!service.isActive()) return;
         service.setActive(false);
-        pauseMonitoring(tenant, id);
+        pauseMonitoring(tenant, id, true);
     }
 
     @Transactional(readOnly = true)
@@ -129,6 +129,7 @@ public class ServiceManagement {
         next.validate(HttpStatus.BAD_REQUEST);
         if (existing.isEmpty() || !before.equals(next)) {
             Instant now = Instant.now();
+            if (existing.isPresent()) config.advanceRevision();
             boolean paused = state.getStatus() == HealthStatus.PAUSED || !config.isEnabled();
             config.configureRequest(next.endpoint(), next.method(), next.min(), next.max());
             config.configureTiming(next.interval(), next.timeout(), next.failures(), next.recoveries());
@@ -143,7 +144,7 @@ public class ServiceManagement {
     @Transactional
     public HealthView pause(UUID tenant, UUID id) {
         requireActive(lock(tenant, id));
-        return HealthView.from(pauseMonitoring(tenant, id));
+        return HealthView.from(pauseMonitoring(tenant, id, false));
     }
 
     @Transactional
@@ -155,6 +156,7 @@ public class ServiceManagement {
         var state = stateForWrite(tenant, id);
         if (!config.isEnabled() || state.getStatus() == HealthStatus.PAUSED) {
             Instant now = Instant.now();
+            config.advanceRevision();
             config.setEnabled(true);
             config.setNextCheckAt(now);
             state.resetObservations(HealthStatus.UNKNOWN, now);
@@ -185,9 +187,12 @@ public class ServiceManagement {
                 tenant, id, start, end, page(page, size)).map(ResultView::from));
     }
 
-    private ServiceHealthState pauseMonitoring(UUID tenant, UUID id) {
+    private ServiceHealthState pauseMonitoring(UUID tenant, UUID id, boolean deactivating) {
         var state = stateForWrite(tenant, id);
         configs.findByOrganizationIdAndServiceId(tenant, id).ifPresent(config -> {
+            if (deactivating || config.isEnabled() || state.getStatus() != HealthStatus.PAUSED) {
+                config.advanceRevision();
+            }
             config.setEnabled(false);
             config.setNextCheckAt(null);
         });

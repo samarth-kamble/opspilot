@@ -47,7 +47,7 @@ class MonitoringPersistenceTests extends MonitoringPostgresTest {
                 "select rolsuper or rolcreatedb or rolcreaterole from pg_roles where rolname = current_user", Boolean.class))
                 .isFalse();
         assertThat(jdbc.queryForList("select version from flyway_schema_history where success", String.class))
-                .contains("1");
+                .containsExactlyInAnyOrder("1", "2");
         assertThat(jdbc.queryForList("""
                 select table_name from information_schema.tables where table_schema = 'public'
                 """, String.class)).contains("services", "health_check_configs", "service_health_states", "health_check_results");

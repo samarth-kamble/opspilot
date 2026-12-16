@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import com.opspilot.monitoring.healthstate.enums.HealthStatus;
+import com.opspilot.monitoring.healthstate.domain.HealthStateMachine.State;
 import jakarta.persistence.*;
 
 @Entity
@@ -28,6 +29,9 @@ public class ServiceHealthState {
 
     @Column(name = "last_checked_at")
     private Instant lastCheckedAt;
+
+    @Column(name = "last_observation_at")
+    private Instant lastObservationAt;
 
     @Column(name = "last_success_at")
     private Instant lastSuccessAt;
@@ -132,5 +136,27 @@ public class ServiceHealthState {
         lastSuccessAt = null;
         lastFailureAt = null;
         lastResponseTimeMs = null;
+        lastObservationAt = null;
+    }
+
+    public Instant getLastObservationAt() {
+        return lastObservationAt == null ? lastCheckedAt : lastObservationAt;
+    }
+
+    public State snapshot() {
+        return new State(status, consecutiveFailures, consecutiveSuccesses, lastCheckedAt, lastSuccessAt,
+                lastFailureAt, lastResponseTimeMs, statusChangedAt);
+    }
+
+    public void recordObservation(State next, Instant checkedAt) {
+        status = next.status();
+        consecutiveFailures = next.failures();
+        consecutiveSuccesses = next.successes();
+        lastCheckedAt = next.lastCheckedAt();
+        lastSuccessAt = next.lastSuccessAt();
+        lastFailureAt = next.lastFailureAt();
+        lastResponseTimeMs = next.lastResponseTimeMs();
+        statusChangedAt = next.statusChangedAt();
+        lastObservationAt = checkedAt;
     }
 }
