@@ -18,6 +18,7 @@ export function WorkspacePageSearch({ overviewHref, settingsHref }: { overviewHr
   const { role } = useWorkspace();
   const pages = [
     { label: "Overview", href: overviewHref },
+    { label: "Services", href: overviewHref + "/services" },
     { label: "Settings", href: settingsHref },
     ...workspaceSettingsSections
       .filter(({ section }) => section !== "invitations" || managedRoles(role).length > 0)

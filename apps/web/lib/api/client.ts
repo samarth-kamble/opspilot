@@ -1,22 +1,39 @@
-import { type InternalAxiosRequestConfig } from "axios";
+import { type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
 import { createGatewayClient } from "./http";
 import { ApiError, SessionScopeError, toApiError } from "./errors";
 import { authScope, useAuthStore } from "@/stores/auth-store";
 import { getSessionManager } from "@/lib/auth/session";
 
+export type ScopedRequestConfig = AxiosRequestConfig & { expectedScope: string };
+
 type RetryConfig = InternalAxiosRequestConfig & {
+  expectedScope?: string;
   authRetried?: boolean;
   authScopeKey?: string;
   authContextVersion?: number;
 };
 
 let contextVersion = 0;
+let scopedVersion = 0;
 useAuthStore.subscribe((state, previous) => {
-  if (authScope(state) !== authScope(previous)) contextVersion++;
+  const contextChanged = authScope(state) !== authScope(previous);
+  if (contextChanged) contextVersion++;
+  if (contextChanged || (state.status === "authenticated") !== (previous.status === "authenticated")) scopedVersion++;
 });
 
 function isStale(request: RetryConfig) {
-  return request.authContextVersion !== undefined && request.authContextVersion !== contextVersion;
+  return (request.authContextVersion !== undefined && request.authContextVersion !== contextVersion) ||
+    (request.expectedScope !== undefined && request.expectedScope !== captureApiScope());
+}
+
+export function captureApiScope() {
+  return `${scopedVersion}/${authScope(useAuthStore.getState())}`;
+}
+
+export function assertApiScope(expectedScope: string) {
+  if (useAuthStore.getState().status !== "authenticated" || captureApiScope() !== expectedScope) {
+    throw new SessionScopeError();
+  }
 }
 
 export const api = createGatewayClient();
@@ -25,6 +42,7 @@ api.interceptors.request.use(async (config) => {
   const before = useAuthStore.getState();
   const originalScope = authScope(before);
   const originalVersion = contextVersion;
+  if (request.expectedScope !== undefined) assertApiScope(request.expectedScope);
   if (isStale(request)) throw new SessionScopeError();
   const token = await getSessionManager().token();
   const currentScope = authScope(useAuthStore.getState());

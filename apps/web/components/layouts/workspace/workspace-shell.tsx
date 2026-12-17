@@ -7,7 +7,7 @@ import { Bell } from "lucide-react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { workspaceSettingsSections } from "@/features/organizations/workspace-route";
+import { workspaceServiceSections, workspaceSettingsSections } from "@/features/organizations/workspace-route";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceAccountMenu } from "./workspace-account-menu";
@@ -31,6 +31,13 @@ function WorkspaceHeader({ overviewHref, settingsHref, settings, pathname }: {
   const { isMobile, open, openMobile } = useSidebar();
   const expanded = isMobile ? openMobile : open;
   const subsection = workspaceSettingsSections.find(({ section }) => pathname === settingsHref + "/" + section)?.label;
+  const servicesHref = overviewHref + "/services";
+  const services = pathname === servicesHref || pathname.startsWith(servicesHref + "/");
+  const serviceSection = pathname.slice(servicesHref.length + 1).split("/")[1];
+  const serviceLabel = workspaceServiceSections.find(({ section }) => section === serviceSection)?.label ?? "Service details";
+  const parent = settings && subsection ? { href: settingsHref, label: "Settings" }
+    : services && pathname !== servicesHref ? { href: servicesHref, label: "Services" } : null;
+  const pageLabel = services ? (parent ? serviceLabel : "Services") : settings ? (subsection ?? "Settings") : "Overview";
   return (
     <header className="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border bg-background px-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,24rem)_minmax(2.25rem,1fr)] sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">
@@ -41,15 +48,15 @@ function WorkspaceHeader({ overviewHref, settingsHref, settings, pathname }: {
         />
         <Breadcrumb className="min-w-0">
           <BreadcrumbList className="flex-nowrap gap-2 text-sm">
-            {settings && subsection ? (
+            {parent && (
               <>
                 <BreadcrumbItem className="hidden shrink-0 sm:inline-flex">
-                  <BreadcrumbLink render={<Link href={settingsHref} />}>Settings</BreadcrumbLink>
+                  <BreadcrumbLink render={<Link href={parent.href} />}>{parent.label}</BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden shrink-0 sm:list-item" />
-                <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate font-medium">{subsection}</BreadcrumbPage></BreadcrumbItem>
               </>
-            ) : <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate font-medium">{settings ? "Settings" : "Overview"}</BreadcrumbPage></BreadcrumbItem>}
+            )}
+            <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate font-medium">{pageLabel}</BreadcrumbPage></BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
       </div>

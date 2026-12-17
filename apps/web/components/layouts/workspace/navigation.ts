@@ -8,7 +8,7 @@ export const workspaceNavigation = [
     label: "Workspace",
     items: [
       { label: "Overview", icon: LayoutDashboard, route: "overview" },
-      { label: "Services", icon: Server, route: null },
+      { label: "Services", icon: Server, route: "services" },
       { label: "Alerts", icon: Bell, route: null },
       { label: "Incidents", icon: Siren, route: null },
     ],

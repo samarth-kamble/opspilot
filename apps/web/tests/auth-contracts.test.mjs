@@ -140,7 +140,7 @@ test('safe return destinations reject open redirects and non-existent screens',(
 
 test('workspace return paths preserve the slug and discard credentials and unsupported routes', () => {
   assert.equal(safeDestination('/workspace/platform-ops?token=secret#code=secret'), '/workspace/platform-ops');
-  for (const path of ['/workspace/Platform', '/workspace/team--ops', '/workspace/team%2Fops', '/workspace/team/services', `/workspace/${'x'.repeat(101)}`]) {
+  for (const path of ['/workspace/Platform', '/workspace/team--ops', '/workspace/team%2Fops', '/workspace/team/alerts', `/workspace/${'x'.repeat(101)}`]) {
     assert.equal(safeDestination(path), '/login');
   }
 });

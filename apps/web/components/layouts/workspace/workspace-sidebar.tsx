@@ -39,8 +39,8 @@ export function WorkspaceSidebar({ overviewHref, switcher, footer }: { overviewH
               <SidebarGroupLabel className="h-7 text-[11px] font-semibold tracking-wide text-muted-foreground group-data-[collapsible=icon]:sr-only">{group.label}</SidebarGroupLabel>
               <SidebarMenu className="gap-0.5 group-data-[collapsible=icon]:items-center">
                 {group.items.map(({ label, icon: Icon, route }) => {
-                  const href = route === "settings" ? `${overviewHref}/settings` : overviewHref;
-                  const active = pathname === href || (route === "settings" && pathname.startsWith(href + "/"));
+                  const href = route && route !== "overview" ? `${overviewHref}/${route}` : overviewHref;
+                  const active = pathname === href || (href !== overviewHref && pathname.startsWith(href + "/"));
                   return (
                   <SidebarMenuItem key={label} title={route ? undefined : `${label} is not available yet`}>
                     {route ? (

@@ -7,6 +7,7 @@ import ts from 'typescript';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === 'next/link' || specifier === 'next/navigation') return next(specifier + '.js', context);
     let target;
     if (specifier.startsWith('@/')) target = resolve(root, specifier.slice(2));
     else if (specifier.startsWith('.') && context.parentURL?.startsWith(pathToFileURL(root).href)) target = resolve(dirname(fileURLToPath(context.parentURL)), specifier);

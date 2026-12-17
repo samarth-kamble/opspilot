@@ -1068,3 +1068,73 @@ See [ADR 0018](docs/adr/0018-gateway-monitoring-integration.md) for startup
 and verification commands. The Monitoring Postman collection uses port 8080
 by default. Run the three-module Maven verification with
 `OPSPILOT_SIMULATOR_JAR` set to run the simulator regressions.
+
+## Monitoring frontend design (OP-06.5B)
+
+The authenticated workspace shell hosts `/workspace/[organizationSlug]/services`
+and the service detail route at `/services/[serviceId]` within that workspace.
+Overview is the detail index. Health History and Settings use its `history` and
+`settings` segments. The sidebar, search and sign-in destination allowlist link
+only to implemented routes.
+
+Reusable views in `apps/web/features/monitoring` include service and history
+tables, status and outcome indicators, pagination, registration and configuration
+fields, detail navigation, target response-time visualization and service
+settings. Use the existing workspace role for presentation. Monitoring remains
+the authorization boundary once requests are connected.
+
+The list uses fields available in ServiceView and its backend filters. Health,
+latency, last checked and configuration are separate detail contracts and
+aren't fetched per list row. History uses date bounds and slice pagination.
+It does not have an outcome filter or expose upstream error text or execution
+metadata. Charts use supplied target observations and show an empty state for
+an empty series. Organization-wide counts, uptime, SLA and average latency
+are omitted.
+
+OP-06.5B supplied the initial layouts. OP-06.5C connects those layouts to
+Gateway and uses the same workspace shell and form primitives.
+
+## Monitoring frontend API integration (OP-06.5C)
+
+Use the centralized protected Axios client for all eleven Monitoring contracts.
+Query keys contain the verified organization ID and the active account, role
+and API scope generation. Separate list, detail, configuration, health and
+history keys. List and history keys include backend filters and slice page.
+Carry the scope through Axios so a stale event cannot dispatch with a newer
+workspace token. Consume the query abort signal. The existing auth cache binding
+cancels and clears data on account, tenant or role changes and sign-out. Preserve
+previous data only when moving between pages with the same key scope and filters.
+
+Debounce service search by 300 ms and reset to page zero when filters change.
+Poll the mounted list every 15 seconds and current service health every 5 seconds.
+Poll recent history page zero every 15 seconds. Disable background-tab polling,
+and stop health and history polling for inactive services. Static metadata and
+configuration use ordinary stale-time queries. Monitoring requests respect
+Retry-After with a shared scope cooldown, and failed polling backs off. Confirmed
+mutations cancel and invalidate affected reads. Confirmed update, configuration
+and lifecycle responses can populate their corresponding caches. Mutations are
+never retried automatically.
+
+Registration validates both form sections before writing. After a confirmed
+POST, retain the service ID and retry only health-check configuration if it
+fails. Offer a link to that service's settings. A lost or ambiguous POST
+response prevents another POST from that dialog and offers a fresh list search
+by slug. Only complete registration produces a success notification.
+
+Missing configuration is a 404 after the service detail is verified. A missing
+or inaccessible service uses the same tenant-safe UI. The list has no per-row
+health, latency or configuration projections. Health history returns error
+categories and authoritative outcome classifications, including the backend's
+legacy mapping. It does not expose raw errors or field-specific validation
+details. The overview plots target observations from up to 50 recent checks
+within the backend's default 30-day window.
+
+Use the disposable infrastructure setup described in ADR 0018 and
+`tools/service-simulator/README.md` for live checks. Build and run the simulator
+with `./mvnw -B -ntp -f tools/service-simulator/pom.xml clean verify` and
+`java -jar tools/service-simulator/target/service-simulator-0.0.1-SNAPSHOT.jar`.
+Start Monitoring with the documented local-dev exact loopback allowlist and
+`MONITORING_SCHEDULER_ENABLED=true` for this verification only. Start the frontend
+with `cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8080 pnpm dev`.
+Run `pnpm test:auth`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm build`,
+and `git diff --check` for frontend verification.

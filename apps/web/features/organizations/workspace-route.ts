@@ -13,11 +13,26 @@ export const workspaceSettingsSections = [
   ...accountSettingsLinks,
 ] as const;
 
+export const workspaceServiceSections = [
+  { label: "Overview", section: "" },
+  { label: "Health History", section: "history" },
+  { label: "Settings", section: "settings" },
+] as const;
+
+export function isServiceId(value: string) {
+  return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
+}
+
 export function isWorkspacePath(path: string): path is WorkspacePath {
   const segments = path.split("/");
   const slug = segments[2] ?? "";
   if (segments[0] !== "" || segments[1] !== "workspace" || slug.length > 100 ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
+  if (segments[3] === "services") {
+    return segments.length === 4 || (isServiceId(segments[4] ?? "") &&
+      (segments.length === 5 || (segments.length === 6 &&
+        workspaceServiceSections.some(({ section }) => section && section === segments[5]))));
+  }
   return segments.length === 3 || (segments[3] === "settings" &&
     (segments.length === 4 || (segments.length === 5 &&
       (workspaceSettingsSections.some(({ section }) => section === segments[4]) ||

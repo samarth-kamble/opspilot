@@ -31,6 +31,10 @@ export function toApiError(error: unknown): ApiError {
   const retry = Number(headers?.['retry-after']);
   const fields: Record<string, string> = {};
   const problem = error.response?.data;
+  if (status === 409 && /^\/api\/v1\/services(?:\/[^/]+)?$/.test(url) &&
+      problem?.detail === "A service with that slug already exists.") {
+    fields.slug = "This service slug is already in use.";
+  }
   // RFC ProblemDetail extensions are untrusted; never echo rejected values or technical details.
   const errors = problem && typeof problem === 'object' ? problem.errors : undefined;
   const names = Array.isArray(errors)

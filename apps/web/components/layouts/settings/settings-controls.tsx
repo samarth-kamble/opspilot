@@ -13,7 +13,8 @@ import { Table } from "@/components/ui/table";
 import { settingsDialogActions, settingsDialogFrame } from "./settings-dialog";
 
 export type SettingsData<T> =
-  | { status: "unavailable" | "loading" | "error" }
+  | { status: "unavailable" | "loading" }
+  | { status: "error"; message?: string; retry?: () => void }
   | { status: "ready"; data: T };
 
 export function SettingsTable({ children }: { children: ReactNode }) {
@@ -36,7 +37,12 @@ export function SettingsList<T>({ state, label, children, renderState = (content
       <Spinner aria-hidden="true" /> Loading {label}…
     </p>
   );
-  if (state.status === "error") return renderState(<p role="alert" className="text-sm text-critical">Couldn’t load {label}.</p>);
+  if (state.status === "error") return renderState(
+    <div className="space-y-2">
+      <p role="alert" className="text-sm text-critical">{state.message ?? `Couldn’t load ${label}.`}</p>
+      {state.retry && <Button type="button" variant="outline" onClick={state.retry}>Try again</Button>}
+    </div>,
+  );
   return renderState(<p className="text-sm text-muted-foreground">The {label} list isn’t available yet.</p>);
 }
 
@@ -45,7 +51,7 @@ export function SettingsConfirmation({ action, title, description, destructive =
   title?: string;
   description: string;
   destructive?: boolean;
-  onConfirm: () => Promise<unknown>;
+  onConfirm?: () => Promise<unknown>;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -53,7 +59,7 @@ export function SettingsConfirmation({ action, title, description, destructive =
   const [error, setError] = useState("");
   const lock = useRef(false);
   async function confirm() {
-    if (lock.current || disabled) return;
+    if (lock.current || disabled || !onConfirm) return;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -80,9 +86,10 @@ export function SettingsConfirmation({ action, title, description, destructive =
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {error && <p role="alert" className="text-sm text-critical">{error}</p>}
+        {!onConfirm && <p className="text-sm text-muted-foreground">This action isn’t available yet.</p>}
         <AlertDialogFooter className={settingsDialogActions}>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction disabled={busy || disabled} onClick={() => void confirm()} variant={destructive ? "destructive" : "default"}>
+          <AlertDialogAction disabled={busy || disabled || !onConfirm} onClick={() => void confirm()} variant={destructive ? "destructive" : "default"}>
             {busy ? "Please wait…" : action}
           </AlertDialogAction>
         </AlertDialogFooter>
