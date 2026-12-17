@@ -46,8 +46,7 @@ class AutomaticHealthCheckTests extends MonitoringPostgresTest {
 
     @DynamicPropertySource
     static void automaticScheduler(DynamicPropertyRegistry registry) {
-        String jdbcUrl = isolatedSchemaUrl("scheduler_http");
-        registry.add("spring.datasource.url", () -> jdbcUrl);
+        useIsolatedSchema(registry, "scheduler_http");
         registry.add("monitoring.scheduler.enabled", () -> true);
         registry.add("monitoring.scheduler.poll-interval-ms", () -> 100);
         registry.add("monitoring.checks.development-allowlist", () -> "probe.invalid:" + SERVER.getAddress().getPort());

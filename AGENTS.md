@@ -8,9 +8,9 @@ correlation, evidence collection, AI investigation, recovery recommendations,
 human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
-Current phase: Phase 3, Monitoring Service persistence, health observations and
-opt-in distributed scheduling. Phase 2 Identity and Gateway implementation passed
-local verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
+Phase 3 includes Monitoring Service persistence, health observations, opt-in
+distributed scheduling and local simulator verification. Phase 2 Identity and
+Gateway implementation passed local verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
 services. Each has its own entry point, YAML configuration, executable JAR plugin
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
@@ -1037,3 +1037,17 @@ transaction so result, state and next schedule commit together. Never reset a
 fencing token when clearing ownership. See
 [ADR 0016](docs/adr/0016-monitoring-distributed-scheduler.md) for configuration,
 crash recovery, local startup and retention.
+
+## Local service failure simulator (OP-06.4)
+
+The standalone Java and Spring Boot tool under `tools/service-simulator`
+is outside the production Maven reactor. It binds to `127.0.0.1:8090`.
+Build and test it with
+`./mvnw -B -ntp -f tools/service-simulator/pom.xml clean verify`.
+Run `java -jar tools/service-simulator/target/service-simulator-0.0.1-SNAPSHOT.jar`.
+To include the packaged simulator in Monitoring verification, set
+`OPSPILOT_SIMULATOR_JAR` to the absolute JAR path and run
+`./mvnw -B -ntp -pl services/monitoring-service -am clean verify` with Docker.
+See the [simulator README](tools/service-simulator/README.md) for the exact
+local-dev allowlist, HTTP controls and demo workflow. See
+[ADR 0017](docs/adr/0017-local-service-failure-simulator.md) for the design.

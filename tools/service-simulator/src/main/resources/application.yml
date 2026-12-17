@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: service-simulator
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-trailing-tokens: true
+      accept-float-as-int: false
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
+    mapper:
+      allow-coercion-of-scalars: false
+  mvc:
+    problemdetails:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 2s
+
+server:
+  address: 127.0.0.1
+  port: 8090
+  shutdown: immediate
+  forward-headers-strategy: none
+  tomcat:
+    threads:
+      max: 16
+      min-spare: 2
+    max-connections: 64
+    accept-count: 16
+    connection-timeout: 5s

@@ -53,8 +53,7 @@ class HealthCheckLeasesTests extends MonitoringPostgresTest {
 
     @DynamicPropertySource
     static void schedulerDatabase(DynamicPropertyRegistry registry) {
-        String jdbcUrl = isolatedSchemaUrl("scheduler_leases");
-        registry.add("spring.datasource.url", () -> jdbcUrl);
+        useIsolatedSchema(registry, "scheduler_leases");
     }
 
     @Autowired private HealthCheckLeases leases;

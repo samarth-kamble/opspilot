@@ -35,15 +35,16 @@ public abstract class MonitoringPostgresTest {
         properties.add("spring.datasource.password", () -> APP_PASSWORD);
     }
 
-    protected static String isolatedSchemaUrl(String schema) {
-        String url = databaseUrl();
-        try (var connection = DriverManager.getConnection(url, APP_USER, APP_PASSWORD);
+    protected static void useIsolatedSchema(DynamicPropertyRegistry properties, String schema) {
+        try (var connection = DriverManager.getConnection(databaseUrl(), APP_USER, APP_PASSWORD);
                 var statement = connection.createStatement()) {
             statement.execute("create schema if not exists " + schema);
         } catch (SQLException failure) {
             throw new IllegalStateException("Could not isolate the scheduler test schema", failure);
         }
-        return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema;
+        // The inherited datasource URL remains authoritative. Set the schema on the pool and Flyway.
+        properties.add("spring.datasource.hikari.schema", () -> schema);
+        properties.add("spring.flyway.default-schema", () -> schema);
     }
 
     private static String databaseUrl() {
