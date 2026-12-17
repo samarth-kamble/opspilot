@@ -26,8 +26,9 @@ must enforce network isolation and service-to-service mTLS at deployment.
 paths are fixed, use bounded HTTP timeouts and follow no redirects. Set
 `IDENTITY_JWT_ISSUER` and `IDENTITY_JWT_AUDIENCE` consistently with Identity.
 
-Monitoring serves port 8082. Gateway routing is deferred to OP-06.5. The Postman
-collection uses the direct local URL and requires a tenant-active Bearer token.
+Monitoring serves port 8082. OP-06.5A routes these contracts through Gateway
+on port 8080, as documented in [ADR 0018](0018-gateway-monitoring-integration.md).
+The Postman collection defaults to Gateway and requires a tenant-active Bearer token.
 Existing Actuator health probes remain available, and unknown application routes
 are denied by default.
 

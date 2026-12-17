@@ -21,6 +21,7 @@ class GatewayIntegrationTests extends GatewayTestSupport {
     @BeforeEach void reset() {
         redis.getConnectionFactory().getReactiveConnection().serverCommands().flushDb().block();
         validationStatus = 204; slow = false; VALIDATIONS.set(0); REQUESTS.set(0);
+        MONITORING_REQUESTS.set(0); monitoringSlow = false; monitoringDisconnect = false;
     }
     @Test void publicRoutingPreservesQueryAndCorrelationAndRemovesSpoofedHeaders() throws Exception {
         var response = request("POST", "/api/v1/auth/register?trace=a%2Bb", "{}", "Content-Type", "application/json", "X-Correlation-ID", "test-correlation",
@@ -149,6 +150,139 @@ class GatewayIntegrationTests extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(504); assertThat(response.body()).contains("status"); assertThat(REQUESTS.get()).isEqualTo(1);
     }
     @Test void explicitContractAllowlistHasThirtyNineContracts() {
-        assertThat(new IdentityRoutes().all()).hasSize(39);
+        assertThat(new GatewayRoutes().all()).filteredOn(route -> route.target() != GatewayRoutes.Target.MONITORING)
+                .hasSize(39);
+    }
+
+    @Test void forwardsExactlyElevenMonitoringContractsAndPreservesTheirHttpSemantics() throws Exception {
+        record Contract(String method, String target, String body, int status) {}
+        String collection = "/api/v1/services", item = SERVICE_PATH;
+        var contracts = List.of(new Contract("POST", collection, "{\"name\":\"Payment\"}", 201),
+                new Contract("GET", collection + "?page=1&size=20&search=a%2Bb", null, 200),
+                new Contract("GET", item, null, 200), new Contract("PATCH", item, "{\"description\":null}", 200),
+                new Contract("DELETE", item, null, 204),
+                new Contract("PUT", item + "/health-check", "{\"timeoutMs\":1000}", 200),
+                new Contract("GET", item + "/health-check", null, 200),
+                new Contract("POST", item + "/pause", null, 200),
+                new Contract("POST", item + "/resume", null, 200),
+                new Contract("GET", item + "/health", null, 200),
+                new Contract("GET", item + "/health/history?page=2&size=10", null, 200));
+        for (var contract : contracts) {
+            var reply = request(contract.method(), contract.target(), contract.body(), "Authorization", "Bearer " + tenantToken(),
+                    "Content-Type", "application/json", "X-Correlation-ID", "monitoring-contract");
+            assertThat(reply.statusCode()).isEqualTo(contract.status());
+            var target = java.net.URI.create(contract.target());
+            assertThat(monitoringRequest).extracting(MonitoringRequest::method, MonitoringRequest::path, MonitoringRequest::query,
+                    MonitoringRequest::body).containsExactly(contract.method(), target.getRawPath(), target.getRawQuery(),
+                    contract.body() == null ? "" : contract.body());
+            assertThat(reply.headers().firstValue("X-Correlation-ID")).contains("monitoring-contract");
+            if (contract.status() == 201) {
+                assertThat(reply.headers().firstValue("Location")).contains(item);
+                assertThat(reply.body()).isEqualTo("{\"registered\":true}");
+            } else if (contract.status() == 200) {
+                assertThat(reply.headers().firstValue("Content-Type")).contains("application/json");
+                assertThat(reply.body()).isEqualTo("{\"forwarded\":true}");
+            }
+        }
+        assertThat(MONITORING_REQUESTS.get()).isEqualTo(11);
+        assertThat(VALIDATIONS.get()).isEqualTo(11);
+        assertThat(REQUESTS.get()).isZero();
+        assertThat(new GatewayRoutes().all()).filteredOn(route -> route.target() == GatewayRoutes.Target.MONITORING)
+                .hasSize(11);
+    }
+
+    @Test void requiresAValidBearerLiveSessionAndSelectedWorkspaceForMonitoring() throws Exception {
+        String valid = tenantToken();
+        String[] parts = valid.split("\\.");
+        parts[2] = (parts[2].startsWith("A") ? "B" : "A") + parts[2].substring(1);
+        assertThat(request("GET", SERVICE_PATH, null).statusCode()).isEqualTo(401);
+        for (String invalid : List.of(String.join(".", parts),
+                token("http://localhost:8081", "opspilot-api", Instant.now().minusSeconds(120), true, "OWNER"),
+                token("https://wrong.example.test", "opspilot-api", Instant.now().plusSeconds(900), true, "OWNER"),
+                token("http://localhost:8081", "wrong", Instant.now().plusSeconds(900), true, "OWNER"))) {
+            assertThat(request("GET", SERVICE_PATH, null, "Authorization", "Bearer " + invalid).statusCode()).isEqualTo(401);
+        }
+        assertThat(VALIDATIONS.get()).isZero();
+        assertThat(request("GET", SERVICE_PATH, null, "Authorization", "Bearer " + token(),
+                "X-Organization-ID", UUID.randomUUID().toString()).statusCode()).isEqualTo(403);
+        validationStatus = 401;
+        assertThat(request("GET", SERVICE_PATH, null, "Authorization", "Bearer " + valid).statusCode()).isEqualTo(401);
+        validationStatus = 503;
+        var unavailable = request("GET", SERVICE_PATH, null, "Authorization", "Bearer " + valid);
+        assertThat(unavailable.statusCode()).isEqualTo(503);
+        assertThat(unavailable.headers().firstValue("Retry-After")).contains("5");
+        assertThat(MONITORING_REQUESTS.get()).isZero();
+    }
+
+    @Test void monitoringReceivesTheBearerWithoutCookiesOrTrustedIdentityMetadata() throws Exception {
+        String token = tenantToken();
+        var reply = request("GET", "/api/v1/services/missing", null, "Authorization", "Bearer " + token,
+                "Cookie", "refresh=ignored", "X-OpsPilot-CSRF", "1", "X-OpsPilot-Service-Credential", "forged",
+                "X-Forwarded-For", "8.8.8.8", "X-OpsPilot-Client-IP", "8.8.8.8", "X-Role", "OWNER",
+                "X-Organization-ID", UUID.randomUUID().toString(), "X-Internal-Tenant", "forged");
+        assertThat(reply.statusCode()).isEqualTo(404);
+        assertThat(reply.headers().firstValue("Content-Type")).contains("application/problem+json");
+        assertThat(reply.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(reply.body()).isEqualTo("{\"status\":404,\"detail\":\"Service not found.\"}");
+        assertThat(monitoringRequest.headers()).doesNotContainKeys("Cookie", "X-OpsPilot-CSRF",
+                "X-OpsPilot-Service-Credential", "X-Forwarded-For", "X-OpsPilot-Client-IP", "X-Role",
+                "X-Organization-ID", "X-Internal-Tenant");
+        assertThat(monitoringRequest.headers().get("Authorization")).containsExactly("Bearer " + token);
+    }
+
+    @Test void monitoringPreflightAndIngressLimitsUseTheExistingSecurityBoundary() throws Exception {
+        var preflight = request("OPTIONS", SERVICE_PATH + "/health-check", null, "Origin", "http://localhost:3000",
+                "Access-Control-Request-Method", "PUT", "Access-Control-Request-Headers", "authorization,content-type");
+        assertThat(preflight.statusCode()).isEqualTo(200);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()).contains("PUT");
+        assertThat(request("PUT", SERVICE_PATH + "/health-check", "{}", "Origin", "http://localhost:3000")
+                .statusCode()).isEqualTo(401);
+        assertThat(request("GET", SERVICE_PATH, null, "Origin", "https://other.example.test").statusCode()).isEqualTo(403);
+        assertThat(request("POST", "/api/v1/services", "x".repeat(1025)).statusCode()).isEqualTo(413);
+        assertThat(request("GET", SERVICE_PATH, null, "X-Large", "x".repeat(4500)).statusCode()).isEqualTo(431);
+        for (String path : List.of(SERVICE_PATH + "/private", "/control/services", "/services/payment/health",
+                "/internal/v1/identity/sessions/validate", "/actuator/metrics")) {
+            assertThat(request("GET", path, null).statusCode()).isEqualTo(403);
+        }
+        assertThat(request("PUT", SERVICE_PATH, "{}", "Authorization", "Bearer " + tenantToken()).statusCode()).isEqualTo(403);
+        for (String path : List.of("/api/v1/services/%2e%2e", "/api/v1/services/%2f", "/api/v1/services/.",
+                SERVICE_PATH + "%3bparam=1")) assertThat(request("GET", path, null).statusCode()).isEqualTo(400);
+        assertThat(MONITORING_REQUESTS.get()).isZero();
+        var created = request("POST", "/api/v1/services", "{}", "Origin", "http://localhost:3000",
+                "Authorization", "Bearer " + tenantToken());
+        assertThat(created.headers().firstValue("Access-Control-Expose-Headers").orElseThrow()).contains("Location");
+    }
+
+    @Test void monitoringSharesTheAuthenticatedQuotaWithIdentity() throws Exception {
+        String auth = "Bearer " + tenantToken();
+        for (int i = 0; i < 2; i++) {
+            assertThat(request("GET", "/api/v1/organizations", null, "Authorization", auth).statusCode()).isEqualTo(200);
+            assertThat(request("GET", SERVICE_PATH, null, "Authorization", auth).statusCode()).isEqualTo(200);
+        }
+        var rejected = request("GET", SERVICE_PATH, null, "Authorization", auth);
+        assertThat(rejected.statusCode()).isEqualTo(429);
+        assertThat(rejected.headers().firstValue("Retry-After")).isPresent();
+        assertThat(MONITORING_REQUESTS.get()).isEqualTo(2);
+    }
+
+    @Test void monitoringRedisOutageFailsClosed() throws Exception {
+        doReturn(Flux.error(new IllegalStateException("offline"))).when(redis).execute(any(RedisScript.class), anyList(), anyList());
+        var response = request("GET", SERVICE_PATH, null, "Authorization", "Bearer " + tenantToken());
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(response.headers().firstValue("Retry-After")).contains("5");
+        assertThat(MONITORING_REQUESTS.get()).isZero();
+    }
+
+    @Test void monitoringTransportFailuresAreSanitizedWithoutRetryingMutations() throws Exception {
+        monitoringSlow = true;
+        var timedOut = request("PATCH", SERVICE_PATH, "{}", "Authorization", "Bearer " + tenantToken());
+        assertThat(timedOut.statusCode()).isEqualTo(504);
+        assertThat(timedOut.body()).contains("Upstream response timed out").doesNotContain("127.0.0.1");
+        assertThat(MONITORING_REQUESTS.get()).isEqualTo(1);
+        monitoringSlow = false; monitoringDisconnect = true;
+        var disconnected = request("PATCH", SERVICE_PATH, "{}", "Authorization", "Bearer " + tenantToken());
+        assertThat(disconnected.statusCode()).isEqualTo(502);
+        assertThat(disconnected.body()).contains("Upstream service is unavailable").doesNotContain("127.0.0.1");
+        assertThat(MONITORING_REQUESTS.get()).isEqualTo(2);
     }
 }

@@ -5,15 +5,16 @@ import java.util.*;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("opspilot.gateway")
-public record GatewayProperties(URI identityUrl, URI jwksUrl, String issuer, String audience, String serviceToken,
+public record GatewayProperties(URI identityUrl, URI jwksUrl, URI monitoringUrl, String issuer, String audience, String serviceToken,
         List<String> allowedOrigins, int publicLimit, int userLimit, int oauthLimit, int jwksLimit,
         int windowSeconds, int bodyBytes, int headerBytes, int connectTimeoutMs, int responseTimeoutMs,
         int validationTimeoutMs) {
     public GatewayProperties {
-        for(URI uri:List.of(identityUrl,jwksUrl))if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null
+        for(URI uri:List.of(identityUrl,jwksUrl,monitoringUrl))if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null
                 ||!Set.of("http","https").contains(uri.getScheme()))throw new IllegalArgumentException("Invalid fixed gateway upstream URL.");
-        if(identityUrl.getPath()!=null&&!identityUrl.getPath().isEmpty()&&!identityUrl.getPath().equals("/"))
-            throw new IllegalArgumentException("Identity upstream must not include a path.");
+        for (URI upstream : List.of(identityUrl, monitoringUrl))
+            if (!upstream.getRawPath().isEmpty() && !upstream.getRawPath().equals("/"))
+                throw new IllegalArgumentException("Gateway upstream origins must not include a path.");
         if(serviceToken==null||serviceToken.length()<32||serviceToken.length()>256)throw new IllegalArgumentException("Configure a gateway service credential of 32–256 characters.");
         if(issuer==null||issuer.isBlank()||audience==null||audience.isBlank())throw new IllegalArgumentException("JWT issuer/audience required.");
         allowedOrigins=List.copyOf(allowedOrigins);

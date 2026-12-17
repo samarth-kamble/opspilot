@@ -17,10 +17,10 @@ import reactor.core.publisher.*;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class GatewayIngressFilter implements WebFilter {
     private final GatewayProperties properties;
-    private final IdentityRoutes routes;
+    private final GatewayRoutes routes;
     private final GatewayRateLimiter limiter;
     private final GatewayProblems problems;
-    public GatewayIngressFilter(GatewayProperties properties,IdentityRoutes routes,GatewayRateLimiter limiter,GatewayProblems problems){
+    public GatewayIngressFilter(GatewayProperties properties,GatewayRoutes routes,GatewayRateLimiter limiter,GatewayProblems problems){
         this.properties=properties;this.routes=routes;this.limiter=limiter;this.problems=problems;
     }
     @Override public Mono<Void> filter(ServerWebExchange original,WebFilterChain chain){
@@ -34,7 +34,9 @@ public class GatewayIngressFilter implements WebFilter {
         int size=headers.headerSet().stream().mapToInt(e->e.getKey().length()+e.getValue().stream().mapToInt(v->v.getBytes(StandardCharsets.UTF_8).length).sum()).sum();
         if(size>properties.headerBytes())throw new GatewayFailure(431,"Request headers exceed the configured limit.");
         String path=req.getURI().getRawPath(),lower=path.toLowerCase(Locale.ROOT);
-        if(path.contains(";")||path.contains("\\")||path.contains("//")||path.contains("..")||lower.matches(".*%(?:2f|5c|2e|00|25).*"))throw new GatewayFailure(400,"Invalid request path.");
+        if(path.contains(";")||path.contains("\\")||path.contains("//")||path.contains("..")
+                ||path.contains("/./")||path.endsWith("/.")||lower.matches(".*%(?:2f|5c|2e|3b|00|25).*"))
+            throw new GatewayFailure(400,"Invalid request path.");
         boolean preflight=CorsUtils.isPreFlightRequest(req);
         HttpMethod method=req.getMethod();
         if(method==HttpMethod.OPTIONS){
@@ -48,7 +50,7 @@ public class GatewayIngressFilter implements WebFilter {
             var allowed=Set.of("authorization","content-type","x-opspilot-csrf","x-correlation-id");
             for(String value:headers.getAccessControlRequestHeaders())if(!allowed.contains(value.toLowerCase(Locale.ROOT)))throw new GatewayFailure(403,"Preflight headers are not allowed.");
         }
-        boolean cookie=route.access()==IdentityRoutes.Access.COOKIE;
+        boolean cookie=route.access()==GatewayRoutes.Access.COOKIE;
         boolean oauthMutation=req.getPath().value().startsWith("/api/v1/auth/oauth/")&&(req.getMethod()==HttpMethod.POST||req.getMethod()==HttpMethod.DELETE);
         if(!preflight&&(cookie||oauthMutation)){
             if(origins.size()!=1||headers.getOrEmpty("X-OpsPilot-CSRF").size()!=1||!"1".equals(headers.getFirst("X-OpsPilot-CSRF"))
@@ -64,7 +66,7 @@ public class GatewayIngressFilter implements WebFilter {
         }).build();
         var exchange=original.mutate().request(clean).build();
         Mono<Void> limit=Mono.empty();String ip=clientIp(exchange);
-        if(!preflight&&route.access()!=IdentityRoutes.Access.HEALTH&&route.access()!=IdentityRoutes.Access.PROTECTED){
+        if(!preflight&&route.access()!=GatewayRoutes.Access.HEALTH&&route.access()!=GatewayRoutes.Access.PROTECTED){
             if(route.oauthInitiation())limit=limiter.check("oauth",ip,properties.oauthLimit());
             else if(req.getPath().value().equals("/.well-known/jwks.json"))limit=limiter.check("jwks",ip,properties.jwksLimit());
             else limit=limiter.check("public",ip,properties.publicLimit());

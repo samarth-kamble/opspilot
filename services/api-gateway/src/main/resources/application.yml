@@ -27,6 +27,7 @@ spring:
 opspilot:
   gateway:
     identity-url: ${GATEWAY_IDENTITY_URL:http://localhost:8081}
+    monitoring-url: ${GATEWAY_MONITORING_URL:http://localhost:8082}
     jwks-url: ${GATEWAY_JWKS_URL:${GATEWAY_IDENTITY_URL:http://localhost:8081}/.well-known/jwks.json}
     issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
     audience: ${IDENTITY_JWT_AUDIENCE:opspilot-api}

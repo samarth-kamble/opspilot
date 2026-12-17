@@ -2,7 +2,7 @@
   "info": {
     "name": "OpsPilot Monitoring Service",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "OP-06.2 uses the direct local Monitoring port. Public Gateway routing is deferred to OP-06.5. Obtain a tenant-active Bearer token from the Identity collection. Tokens stay unset in this export. Use disposable workspaces and services. Choose a unique serviceSlug before registration and keep it for the duplicate test. Endpoint examples are stored as configuration and are never contacted."
+    "description": "OP-06.5A routes all eleven Monitoring contracts through Gateway on localhost:8080. Obtain a tenant-active Bearer token from the Identity collection. Tokens stay unset in this export. Use disposable workspaces and services. Choose a unique serviceSlug before registration and keep it for the duplicate test. directMonitoringUrl is for local diagnostics only. Keep automatic scheduling disabled for these endpoint examples."
   },
   "auth": {
     "type": "bearer",
@@ -17,6 +17,11 @@
   "variable": [
     {
       "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "directMonitoringUrl",
       "value": "http://localhost:8082",
       "type": "string"
     },
@@ -42,6 +47,11 @@
     },
     {
       "key": "revokedAccessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "unscopedAccessToken",
       "value": "",
       "type": "string"
     },
@@ -454,6 +464,35 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Expected HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Workspace selection required",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/services",
+            "description": "Use a fresh login token issued before selecting a workspace.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{unscopedAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected HTTP 403\", () => pm.response.to.have.status(403));"
                 ]
               }
             }

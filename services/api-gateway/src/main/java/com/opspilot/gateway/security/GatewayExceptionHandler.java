@@ -19,6 +19,6 @@ public class GatewayExceptionHandler implements WebExceptionHandler {
             if (cause instanceof java.io.IOException) status = 502;
             if (cause instanceof ResponseStatusException response) status = response.getStatusCode().value();
         }
-        return problems.write(exchange, status, status == 504 ? "Upstream response timed out." : status == 502 ? "Identity Service is unavailable." : "Gateway request failed.", status == 503 ? 5 : 0);
+        return problems.write(exchange, status, status == 504 ? "Upstream response timed out." : status == 502 ? "Upstream service is unavailable." : "Gateway request failed.", status == 503 ? 5 : 0);
     }
 }

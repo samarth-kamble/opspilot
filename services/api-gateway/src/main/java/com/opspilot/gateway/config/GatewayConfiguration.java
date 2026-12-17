@@ -12,6 +12,7 @@ import org.springframework.cloud.gateway.config.HttpClientCustomizer;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.web.server.*;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -34,7 +35,7 @@ public class GatewayConfiguration {
     @Bean
     WebClient identityClient(GatewayProperties p, Environment environment) {
         boolean local = environment.matchesProfiles("local-dev");
-        for (URI uri : List.of(p.identityUrl(), p.jwksUrl())) {
+        for (URI uri : List.of(p.identityUrl(), p.jwksUrl(), p.monitoringUrl())) {
             boolean loopback = Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(uri.getHost());
             if (!uri.getScheme().equals("https") && !(local && loopback))
                 throw new IllegalArgumentException("Gateway upstreams require HTTPS; local-dev permits loopback HTTP only.");
@@ -52,17 +53,27 @@ public class GatewayConfiguration {
     }
 
     @Bean
-    RouteLocator identityRouteLocator(RouteLocatorBuilder builder, IdentityRoutes routes, GatewayProperties p) {
+    RouteLocator publicRouteLocator(RouteLocatorBuilder builder, GatewayRoutes routes, GatewayProperties p) {
         return builder.routes().route("identity-public-contracts", r -> r.predicate(exchange ->
                 routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
-                        .map(route -> route.access() != IdentityRoutes.Access.HEALTH).orElse(false))
+                        .filter(route -> route.target() == GatewayRoutes.Target.IDENTITY).isPresent())
                 .filters(f -> f.dedupeResponseHeader("Access-Control-Allow-Origin Access-Control-Allow-Credentials", "RETAIN_FIRST")
                         .filter((exchange, chain) -> chain.filter(exchange.mutate().request(exchange.getRequest().mutate()
                                 .headers(h -> {
                                     h.set("X-OpsPilot-Service-Credential", p.serviceToken());
                                     h.set("X-OpsPilot-Client-IP", GatewayIngressFilter.clientIp(exchange));
                                 }).build()).build())))
-                .uri(p.identityUrl().toString())).build();
+                .uri(p.identityUrl().toString()))
+                .route("monitoring-public-contracts", r -> r.predicate(exchange ->
+                        routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
+                                .filter(route -> route.target() == GatewayRoutes.Target.MONITORING).isPresent())
+                        .filters(f -> f.filter((exchange, chain) -> chain.filter(exchange.mutate()
+                                .request(exchange.getRequest().mutate().headers(headers -> {
+                                    headers.remove(HttpHeaders.COOKIE);
+                                    headers.remove("X-OpsPilot-CSRF");
+                                }).build()).build())))
+                        .uri(p.monitoringUrl().toString()))
+                .build();
     }
 
     @Bean
@@ -92,16 +103,20 @@ public class GatewayConfiguration {
     }
 
     @Bean
-    SecurityWebFilterChain security(ServerHttpSecurity http, GatewayProperties p, IdentityRoutes routes,
+    SecurityWebFilterChain security(ServerHttpSecurity http, GatewayProperties p, GatewayRoutes routes,
             GatewayProblems problems, GatewayRateLimiter limiter, GatewaySessionValidator sessions) {
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(p.allowedOrigins()); cors.setAllowCredentials(true);
-        cors.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-OpsPilot-CSRF", "X-Correlation-ID"));
         cors.setExposedHeaders(List.of("Retry-After", "X-Correlation-ID")); cors.setMaxAge(600L);
-        var source = new UrlBasedCorsConfigurationSource(); source.registerCorsConfiguration("/**", cors);
+        var source = new UrlBasedCorsConfigurationSource();
+        var monitoringCors = new CorsConfiguration(cors);
+        monitoringCors.addExposedHeader(HttpHeaders.LOCATION);
+        source.registerCorsConfiguration("/api/v1/services/**", monitoringCors);
+        source.registerCorsConfiguration("/**", cors);
         ServerWebExchangeMatcher permitted = exchange -> routes.find(exchange.getRequest().getMethod(),
-                exchange.getRequest().getPath().value()).filter(r -> r.access() != IdentityRoutes.Access.PROTECTED)
+                exchange.getRequest().getPath().value()).filter(r -> r.access() != GatewayRoutes.Access.PROTECTED)
                 .isPresent() ? ServerWebExchangeMatcher.MatchResult.match() : ServerWebExchangeMatcher.MatchResult.notMatch();
         var bearer = new ServerBearerTokenAuthenticationConverter();
         return http
@@ -115,7 +130,7 @@ public class GatewayConfiguration {
                 .authorizeExchange(a -> a.matchers(permitted).permitAll().anyExchange().authenticated())
                 .oauth2ResourceServer(o -> o.bearerTokenConverter(exchange -> {
                     boolean cookie = routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
-                            .map(r -> r.access() == IdentityRoutes.Access.COOKIE).orElse(false);
+                            .map(r -> r.access() == GatewayRoutes.Access.COOKIE).orElse(false);
                     return cookie ? Mono.empty() : bearer.convert(exchange);
                 }).jwt(j -> {}).authenticationEntryPoint((exchange, failure) -> {
                     boolean unavailable = false;
@@ -130,11 +145,17 @@ public class GatewayConfiguration {
                 .addFilterBefore((exchange, chain) -> exchange.getPrincipal().ofType(JwtAuthenticationToken.class)
                         .flatMap(auth -> {
                             Mono<Void> check = limiter.check("user", auth.getToken().getSubject(), p.userLimit());
-                            boolean oauth = routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
-                                    .map(IdentityRoutes.Route::oauthInitiation).orElse(false);
-                            if (oauth) check = check.then(limiter.check("oauth", GatewayIngressFilter.clientIp(exchange), p.oauthLimit()));
-                            return check.then(sessions.validate(auth.getToken(), exchange.getAttribute(GatewayProblems.CORRELATION))).thenReturn(true);
-                        }).defaultIfEmpty(false).flatMap(ignored -> chain.filter(exchange)), SecurityWebFiltersOrder.AUTHORIZATION)
+                            var route = routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
+                                    .orElseThrow();
+                            if (route.oauthInitiation())
+                                check = check.then(limiter.check("oauth", GatewayIngressFilter.clientIp(exchange), p.oauthLimit()));
+                            return check.then(sessions.validate(auth.getToken(), exchange.getAttribute(GatewayProblems.CORRELATION)))
+                                    .then(Mono.defer(() -> route.target() == GatewayRoutes.Target.MONITORING
+                                            && auth.getToken().getClaimAsString("org_id") == null
+                                            ? problems.write(exchange, 403, "Select a workspace to manage services.", 0).thenReturn(false)
+                                            : Mono.just(true)));
+                        }).defaultIfEmpty(true).flatMap(allowed -> allowed ? chain.filter(exchange) : Mono.empty()),
+                        SecurityWebFiltersOrder.AUTHORIZATION)
                 .build();
     }
 }

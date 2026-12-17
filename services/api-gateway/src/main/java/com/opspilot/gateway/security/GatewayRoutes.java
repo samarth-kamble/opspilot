@@ -8,11 +8,12 @@ import org.springframework.web.util.pattern.*;
 
 /** Explicit public contract allowlist, independent of the upstream's internal APIs. */
 @Component
-public class IdentityRoutes {
+public class GatewayRoutes {
     public enum Access { PUBLIC, COOKIE, PROTECTED, HEALTH }
-    public record Route(HttpMethod method, PathPattern path, Access access, boolean oauthInitiation) {}
+    public enum Target { IDENTITY, MONITORING, LOCAL }
+    public record Route(HttpMethod method, PathPattern path, Access access, boolean oauthInitiation, Target target) {}
     private final List<Route> routes=new ArrayList<>();
-    public IdentityRoutes(){
+    public GatewayRoutes(){
         for(String path:List.of("register","login","verify-email","resend-verification","forgot-password","reset-password"))add("POST","/api/v1/auth/"+path,Access.PUBLIC,false);
         for(String path:List.of("refresh","logout","oauth/exchange"))add("POST","/api/v1/auth/"+path,Access.COOKIE,false);
         add("POST","/api/v1/auth/logout-all",Access.PROTECTED,false);add("GET","/api/v1/auth/sessions",Access.PROTECTED,false);
@@ -35,8 +36,27 @@ public class IdentityRoutes {
         add("GET",oauth+"/accounts",Access.PROTECTED,false);add("DELETE",oauth+"/accounts/{id}",Access.PROTECTED,false);
         add("GET","/.well-known/jwks.json",Access.PUBLIC,false);
         for(String path:List.of("health","health/liveness","health/readiness"))add("GET","/actuator/"+path,Access.HEALTH,false);
+        String services = "/api/v1/services";
+        String service = services + "/{id}";
+        for (String method : List.of("GET", "POST")) monitoring(method, services);
+        for (String method : List.of("GET", "PATCH", "DELETE")) monitoring(method, service);
+        for (String method : List.of("GET", "PUT")) monitoring(method, service + "/health-check");
+        for (String action : List.of("pause", "resume")) monitoring("POST", service + "/" + action);
+        monitoring("GET", service + "/health");
+        monitoring("GET", service + "/health/history");
     }
-    private void add(String method,String path,Access access,boolean oauth){routes.add(new Route(HttpMethod.valueOf(method),PathPatternParser.defaultInstance.parse(path),access,oauth));}
-    public Optional<Route> find(HttpMethod method,String path){return routes.stream().filter(r->r.method().equals(method)&&r.path().matches(PathContainer.parsePath(path))).findFirst();}
+    private void add(String method, String path, Access access, boolean oauth) {
+        add(method, path, access, oauth, access == Access.HEALTH ? Target.LOCAL : Target.IDENTITY);
+    }
+    private void monitoring(String method, String path) {
+        add(method, path, Access.PROTECTED, false, Target.MONITORING);
+    }
+    private void add(String method, String path, Access access, boolean oauth, Target target) {
+        routes.add(new Route(HttpMethod.valueOf(method), PathPatternParser.defaultInstance.parse(path), access, oauth, target));
+    }
+    public Optional<Route> find(HttpMethod method, String path) {
+        var parsed = PathContainer.parsePath(path);
+        return routes.stream().filter(route -> route.method().equals(method) && route.path().matches(parsed)).findFirst();
+    }
     public List<Route> all(){return List.copyOf(routes);}
 }

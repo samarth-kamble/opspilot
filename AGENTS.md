@@ -9,7 +9,7 @@ human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
 Phase 3 includes Monitoring Service persistence, health observations, opt-in
-distributed scheduling and local simulator verification. Phase 2 Identity and
+distributed scheduling, local simulator verification and Gateway routing. Phase 2 Identity and
 Gateway implementation passed local verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
 services. Each has its own entry point, YAML configuration, executable JAR plugin
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
@@ -120,8 +120,8 @@ Default ports are gateway 8080, identity 8081, monitoring 8082, incident 8083,
 AI agent 8084, recovery 8085 and notification 8086. Each uses its directory name as
 `spring.application.name` and `application.yml`. Gateway stays reactive (WebFlux/Netty);
 other applications use MVC/Tomcat. Only health and its liveness/readiness probes are
-exposed through Actuator; details are hidden. Gateway routes only the explicit Identity contracts (ADR 0011);
-other service routes remain unimplemented.
+exposed through Actuator; details are hidden. Gateway routes explicit Identity
+and Monitoring contracts (ADRs 0011 and 0018). Other domain routes remain planned.
 
 The future frontend includes authentication, organizations, monitoring, incidents,
 investigations, approvals, knowledge management, notifications, audits and settings.
@@ -993,7 +993,8 @@ Monitoring provides tenant-scoped service, configuration and health APIs at
 live Identity session check for application requests. Set a distinct
 `IDENTITY_MONITORING_SERVICE_TOKEN` in both services and keep it out of client
 configuration. Monitoring does not receive the Gateway's privilege to assert
-client-IP metadata. Public Gateway routing is deferred to OP-06.5.
+client-IP metadata. OP-06.5A publishes the management routes through Gateway
+on port 8080 while port 8082 remains a private upstream.
 
 Use the existing OWNER, ADMIN, ENGINEER and VIEWER roles. Scope every resource
 access to the authenticated organization. Serialize management changes using
@@ -1051,3 +1052,19 @@ To include the packaged simulator in Monitoring verification, set
 See the [simulator README](tools/service-simulator/README.md) for the exact
 local-dev allowlist, HTTP controls and demo workflow. See
 [ADR 0017](docs/adr/0017-local-service-failure-simulator.md) for the design.
+
+## Monitoring Gateway integration (OP-06.5A)
+
+Gateway exposes the eleven Monitoring contracts on port 8080 using the fixed
+`GATEWAY_MONITORING_URL` origin (local default `http://localhost:8082`).
+Validate the session and selected workspace at Gateway, forward the original
+Bearer token, and keep Monitoring's independent live session and resource
+authorization. Reuse the authenticated Redis quota. Keep the two Identity
+service credentials distinct, and send neither Gateway credentials nor
+client-supplied identity headers to Monitoring. Simulator and upstream
+Actuator or internal operations remain private.
+
+See [ADR 0018](docs/adr/0018-gateway-monitoring-integration.md) for startup
+and verification commands. The Monitoring Postman collection uses port 8080
+by default. Run the three-module Maven verification with
+`OPSPILOT_SIMULATOR_JAR` set to run the simulator regressions.
