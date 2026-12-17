@@ -6,14 +6,19 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
+import com.opspilot.monitoring.healthcheck.entity.HealthCheckConfig;
+import com.opspilot.monitoring.healthcheck.execution.HealthCheckOutcome;
 import com.opspilot.monitoring.healthcheck.execution.HealthCheckOutcome.ErrorCategory;
 import com.opspilot.monitoring.healthcheck.repository.HealthCheckConfigRepository;
 import com.opspilot.monitoring.healthcheck.repository.HealthCheckResultRepository;
+import com.opspilot.monitoring.healthcheck.scheduling.HealthCheckLeases;
+import com.opspilot.monitoring.healthcheck.scheduling.HealthCheckLeases.Claim;
 import com.opspilot.monitoring.healthstate.domain.HealthStateMachine;
 import com.opspilot.monitoring.healthstate.entity.ServiceHealthState;
 import com.opspilot.monitoring.healthstate.enums.HealthStatus;
 import com.opspilot.monitoring.healthstate.repository.ServiceHealthStateRepository;
 import com.opspilot.monitoring.service.repository.MonitoredServiceRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,18 +32,36 @@ public class ApplyHealthCheckObservation {
     private final ServiceHealthStateRepository states;
     private final HealthCheckResultRepository results;
     private final JdbcClient jdbc;
+    private final HealthCheckLeases leases;
+    private final boolean schedulingEnabled;
 
     public ApplyHealthCheckObservation(MonitoredServiceRepository services, HealthCheckConfigRepository configurations,
-            ServiceHealthStateRepository states, HealthCheckResultRepository results, JdbcClient jdbc) {
+            ServiceHealthStateRepository states, HealthCheckResultRepository results, JdbcClient jdbc,
+            HealthCheckLeases leases, @Value("${monitoring.scheduler.enabled:false}") boolean schedulingEnabled) {
         this.services = services;
         this.configurations = configurations;
         this.states = states;
         this.results = results;
         this.jdbc = jdbc;
+        this.leases = leases;
+        this.schedulingEnabled = schedulingEnabled;
     }
 
     @Transactional
     public ObservationProcessingResult apply(HealthCheckObservation observation) {
+        return apply(observation, null);
+    }
+
+    @Transactional(timeout = 5)
+    public ObservationProcessingResult complete(Claim claim, HealthCheckOutcome outcome) {
+        // The database claim time orders scheduled observations across worker clocks.
+        var ordered = new HealthCheckOutcome(outcome.kind(), outcome.statusCode(), outcome.responseTimeMs(),
+                outcome.errorCategory(), outcome.errorMessage(), claim.claimedAt());
+        return apply(new HealthCheckObservation(claim.executionId(), claim.organizationId(), claim.serviceId(),
+                claim.configurationId(), claim.revision(), ordered), claim);
+    }
+
+    private ObservationProcessingResult apply(HealthCheckObservation observation, Claim claim) {
         UUID tenant = observation.organizationId();
         UUID serviceId = observation.serviceId();
         // Management also locks the service before reading or changing configuration and state.
@@ -57,6 +80,20 @@ public class ApplyHealthCheckObservation {
         if (config.getRevision() != observation.configurationRevision()) {
             return result(observation, STALE_REVISION, previous, previous);
         }
+        boolean authorized = claim == null
+                ? !schedulingEnabled && !leases.hasBeenClaimed(config.getId())
+                : leases.owns(claim);
+        if (!authorized) {
+            return result(observation, STALE_LEASE, previous, previous);
+        }
+
+        var processing = persistObservation(observation, config, state, previous);
+        if (claim != null) leases.finish(claim);
+        return processing;
+    }
+
+    private ObservationProcessingResult persistObservation(HealthCheckObservation observation, HealthCheckConfig config,
+            ServiceHealthState state, HealthStatus previous) {
         if (results.existsByExecutionId(observation.executionId())) {
             return result(observation, DUPLICATE, previous, previous);
         }
@@ -67,7 +104,7 @@ public class ApplyHealthCheckObservation {
         }
         if (!insert(observation)) return result(observation, DUPLICATE, previous, previous);
 
-        if (state == null) state = new ServiceHealthState(tenant, serviceId);
+        if (state == null) state = new ServiceHealthState(observation.organizationId(), observation.serviceId());
         var next = HealthStateMachine.apply(state.snapshot(), observation.outcome(),
                 config.getFailureThreshold(), config.getRecoveryThreshold());
         state.recordObservation(next, checkedAt);

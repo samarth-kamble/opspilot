@@ -2,6 +2,8 @@ package com.opspilot.monitoring.support;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -28,10 +30,24 @@ public abstract class MonitoringPostgresTest {
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry properties) {
-        properties.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
-                .replaceFirst("/postgres(?=\\?|$)", "/opspilot_monitoring"));
+        properties.add("spring.datasource.url", MonitoringPostgresTest::databaseUrl);
         properties.add("spring.datasource.username", () -> APP_USER);
         properties.add("spring.datasource.password", () -> APP_PASSWORD);
+    }
+
+    protected static String isolatedSchemaUrl(String schema) {
+        String url = databaseUrl();
+        try (var connection = DriverManager.getConnection(url, APP_USER, APP_PASSWORD);
+                var statement = connection.createStatement()) {
+            statement.execute("create schema if not exists " + schema);
+        } catch (SQLException failure) {
+            throw new IllegalStateException("Could not isolate the scheduler test schema", failure);
+        }
+        return url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema;
+    }
+
+    private static String databaseUrl() {
+        return POSTGRES.getJdbcUrl().replaceFirst("/postgres(?=\\?|$)", "/opspilot_monitoring");
     }
 
     protected static void provisionDatabase() {

@@ -12,6 +12,6 @@ public record ObservationProcessingResult(UUID executionId, Instant checkedAt, b
     }
 
     public enum RejectionReason {
-        RESOURCE_MISMATCH, INACTIVE, PAUSED, STALE_REVISION, DUPLICATE, OUT_OF_ORDER
+        RESOURCE_MISMATCH, INACTIVE, PAUSED, STALE_REVISION, STALE_LEASE, DUPLICATE, OUT_OF_ORDER
     }
 }

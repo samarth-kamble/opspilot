@@ -54,12 +54,24 @@ public class HealthCheckConfig extends CreatedUpdatedEntity {
     @Column(nullable = false)
     private long revision = 1;
 
+    @Column(name = "lease_owner")
+    private UUID leaseOwner;
+
+    @Column(name = "lease_expires_at")
+    private Instant leaseExpiresAt;
+
+    @Column(name = "active_execution_id")
+    private UUID activeExecutionId;
+
     public long getRevision() {
         return revision;
     }
 
     public void advanceRevision() {
         revision = Math.incrementExact(revision);
+        leaseOwner = null;
+        leaseExpiresAt = null;
+        activeExecutionId = null;
     }
 
     protected HealthCheckConfig() {

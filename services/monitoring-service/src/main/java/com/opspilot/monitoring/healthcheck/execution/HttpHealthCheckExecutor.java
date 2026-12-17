@@ -47,7 +47,7 @@ import static com.opspilot.monitoring.healthcheck.execution.HealthCheckOutcome.K
 
 @Component
 public final class HttpHealthCheckExecutor implements AutoCloseable {
-    private static final int MAX_IN_FLIGHT = 16;
+    public static final int MAX_IN_FLIGHT = 16;
     private final OutboundDestinationPolicy policy;
     private final DnsLookup dns;
     private final Semaphore slots;
@@ -157,6 +157,9 @@ public final class HttpHealthCheckExecutor implements AutoCloseable {
     }
 
     private HealthCheckOutcome statusOutcome(Request request, Observation observation, int status) {
+        if (status < 100 || status > 599) {
+            return observation.outcome(TARGET_FAILURE, null, HTTP_ERROR, "Health check returned an invalid HTTP status.");
+        }
         if (status >= 300 && status < 400) {
             return observation.outcome(TARGET_FAILURE, status, HTTP_ERROR, "Health check returned a redirect status.");
         }

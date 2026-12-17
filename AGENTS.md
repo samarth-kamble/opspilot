@@ -8,8 +8,8 @@ correlation, evidence collection, AI investigation, recovery recommendations,
 human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
-Current phase: Phase 3, Monitoring Service persistence on the independent
-microservices foundation. Phase 2 Identity and Gateway implementation passed
+Current phase: Phase 3, Monitoring Service persistence, health observations and
+opt-in distributed scheduling. Phase 2 Identity and Gateway implementation passed
 local verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
 services. Each has its own entry point, YAML configuration, executable JAR plugin
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
@@ -1026,3 +1026,14 @@ and state together. Reuse the same execution UUID when retrying persistence.
 See [ADR 0015](docs/adr/0015-monitoring-health-observations.md) for timestamp,
 legacy history and duplicate semantics. Scheduling and alert publication remain
 future work.
+
+## Distributed health check scheduler (OP-06.3C)
+
+Automatic HTTP checks and retention are opt-in through
+`MONITORING_SCHEDULER_ENABLED`. The scheduler uses bounded PostgreSQL claims
+under the same service-row lock as management, and executes HTTP outside the
+database transaction. Complete claimed observations through the lease-checked
+transaction so result, state and next schedule commit together. Never reset a
+fencing token when clearing ownership. See
+[ADR 0016](docs/adr/0016-monitoring-distributed-scheduler.md) for configuration,
+crash recovery, local startup and retention.
