@@ -41,13 +41,13 @@ class MonitoringPersistenceTests extends MonitoringPostgresTest {
     @Autowired private HealthCheckResultRepository results;
 
     @Test
-    void flywayAndHibernateInitializeAllFourTablesWithDedicatedCredentials() {
+    void flywayAndHibernateInitializeMonitoringTablesWithDedicatedCredentials() {
         assertThat(jdbc.queryForObject("select current_database()", String.class)).isEqualTo("opspilot_monitoring");
         assertThat(jdbc.queryForObject(
                 "select rolsuper or rolcreatedb or rolcreaterole from pg_roles where rolname = current_user", Boolean.class))
                 .isFalse();
         assertThat(jdbc.queryForList("select version from flyway_schema_history where success", String.class))
-                .containsExactlyInAnyOrder("1", "2", "3");
+                .containsExactlyInAnyOrder("1", "2", "3", "4");
         assertThat(jdbc.queryForList("""
                 select table_name from information_schema.tables where table_schema = 'public'
                 """, String.class)).contains("services", "health_check_configs", "service_health_states", "health_check_results");

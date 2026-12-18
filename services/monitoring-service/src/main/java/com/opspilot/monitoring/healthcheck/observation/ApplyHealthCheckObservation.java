@@ -1,5 +1,6 @@
 package com.opspilot.monitoring.healthcheck.observation;
 
+import com.opspilot.monitoring.healthtransition.HealthTransitionCapture;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -33,17 +34,19 @@ public class ApplyHealthCheckObservation {
     private final HealthCheckResultRepository results;
     private final JdbcClient jdbc;
     private final HealthCheckLeases leases;
+    private final HealthTransitionCapture transitions;
     private final boolean schedulingEnabled;
 
     public ApplyHealthCheckObservation(MonitoredServiceRepository services, HealthCheckConfigRepository configurations,
             ServiceHealthStateRepository states, HealthCheckResultRepository results, JdbcClient jdbc,
-            HealthCheckLeases leases, @Value("${monitoring.scheduler.enabled:false}") boolean schedulingEnabled) {
+            HealthCheckLeases leases, HealthTransitionCapture transitions, @Value("${monitoring.scheduler.enabled:false}") boolean schedulingEnabled) {
         this.services = services;
         this.configurations = configurations;
         this.states = states;
         this.results = results;
         this.jdbc = jdbc;
         this.leases = leases;
+        this.transitions = transitions;
         this.schedulingEnabled = schedulingEnabled;
     }
 
@@ -88,6 +91,7 @@ public class ApplyHealthCheckObservation {
         }
 
         var processing = persistObservation(observation, config, state, previous);
+        transitions.capture(observation, processing);
         if (claim != null) leases.finish(claim);
         return processing;
     }

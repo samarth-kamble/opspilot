@@ -1,0 +1,25 @@
+# 0019. Capture health transitions in the observation transaction
+
+## Ownership and lifecycle
+
+Monitoring owns alerts and their evidence in opspilot_monitoring. Incident Service will independently own incidents, assignments and investigation timelines. One service outage may supply alert evidence for a future incident. V4 adds no public contracts.
+
+An alert episode has one service, a stable condition fingerprint, a source (HEALTH_CHECK), type (SERVICE_UNAVAILABLE), severity, occurrence count and optimistic version. FIRING episodes have no resolution. RESOLVED episodes retain their resolution time and reason. SERVICE_RECOVERED denotes observed target recovery. MONITORING_PAUSED, MONITORING_RECONFIGURED and SERVICE_DEACTIVATED denote administrative retirement. Acknowledgement, if introduced, is independent of condition status.
+
+The partial unique index on organization and fingerprint permits one firing episode and any number of concluded episodes. A later outage after resolution gets a new episode ID. OP-07.2 should hash a versioned, unambiguous encoding of tenant UUID, service UUID, stable source and stable type using SHA-256, stored as 64 lowercase hex digits. Use fixed-width UUID bytes and length-prefixed UTF-8 strings. Execution IDs, timing, errors and counters do not identify the condition. Use atomic conflict handling for concurrent creation. Severity selection and fingerprint generation remain future work.
+
+## Atomic capture and ordering
+
+Both observation entry points lock the service first. They verify tenant/configuration relationships, lifecycle, revision and applicable lease, deduplicate the execution, enforce observation order, insert history and apply the existing state machine. HealthTransitionCapture examines the accepted result inside that same transaction. A target failure entering DOWN from UNKNOWN, HEALTHY or DEGRADED creates SERVICE_DOWN. A target success moving DOWN to HEALTHY creates SERVICE_RECOVERED. Repeated states, diagnostic outcomes, rejected work and administrative changes create neither. The scheduled path also releases the checked lease and advances next_check_at in this transaction. Any write or commit failure rolls everything back. A worker crash before commit leaves an expiring claim. After commit the durable signal is available even if the process immediately stops. An in-memory notification after commit would leave a crash window.
+
+The source execution UUID is unique. The database identity sequence gives a stable service-local order because the service lock spans allocation through commit. Sequence gaps are normal. Transactions for different services can commit out of sequence. Future workers should rescan pending rows by processed_at IS NULL, serialize application per service and process its oldest pending record first. A global maximum-seen sequence checkpoint can lose committed work.
+
+The configuration composite foreign key proves tenant and service ownership. Each occurrence references both the episode and the internal transition through matching organization and service keys. Its evidence type must match the referenced transition. One source event can supply at most one occurrence. Nullable HTTP status and a constrained target error category survive independently of probe history. Occurrences are meaningful episode evidence. Their count does not count repeated failed probes. External evidence requires a later migration with its own integrity rules.
+
+## Retention, upgrade and future processing
+
+V4 only creates tables and indexes. It preserves existing health/configuration data and captures future qualifying observations. No foreign key targets expiring probe history. Pending and processed transitions, episodes and occurrences survive health-history pruning. Any eventual evidence retention policy must account for replay and audit requirements.
+
+For OP-07.2, process a pending source, update its episode and evidence, and mark it processed atomically under the service lock. An already-DOWN service at rollout might never emit a fresh outage transition. Reconcile active, enabled DOWN services under the same lock after checking pending transitions and firing uniqueness. Record explicit reconciliation provenance and detection time in a future migration. Do not invent a prior execution, outage start time or historical event.
+
+Current configuration revision and lifecycle checks can fence a stale event from opening a current episode. They cannot reconstruct the reason or instant of intervening changes, especially after pause and resume. OP-07.2 should capture durable administrative lifecycle signals in the management transaction with service-local ordering shared with target transitions, and associate episodes with the originating revision. Retain older outages as historical evidence, retire affected episodes with the actual administrative reason, and allow a resumed service to open a later distinct episode. This checkpoint implements neither administrative retirement nor the processing worker. Kafka publication would require a separate transactional outbox and relay decision.

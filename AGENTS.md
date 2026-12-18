@@ -1138,3 +1138,13 @@ Start Monitoring with the documented local-dev exact loopback allowlist and
 with `cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8080 pnpm dev`.
 Run `pnpm test:auth`, `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm build`,
 and `git diff --check` for frontend verification.
+
+## Alert persistence (OP-07.1)
+
+Monitoring Flyway V4 adds alerts, occurrences and durable health transitions.
+Capture only accepted target transitions into DOWN or from DOWN to HEALTHY in
+the original observation and lease-completion transaction. Preserve the service
+lock, revision, execution uniqueness and tenant-consistent evidence keys.
+Probe-history retention must leave transition evidence intact. ADR 0019 covers
+sequence visibility, existing DOWN services and future administrative reconciliation.
+Automatic episode processing remains deferred.

@@ -68,7 +68,7 @@ class HealthCheckLeasesTests extends MonitoringPostgresTest {
 
     @BeforeEach
     void clearTestSchema() {
-        jdbc.execute("truncate health_check_results, service_health_states, health_check_configs, services");
+        jdbc.execute("truncate alert_occurrences, alerts, health_transition_events, health_check_results, service_health_states, health_check_configs, services");
     }
 
     @Test
@@ -279,6 +279,33 @@ class HealthCheckLeasesTests extends MonitoringPostgresTest {
         assertThat(history.count()).isEqualTo(1);
         assertThat(state(config).getStatus()).isEqualTo(HEALTHY);
         assertThat(configs.findById(config.getId())).isPresent();
+    }
+
+    @Test
+    void transitionConstraintFailureRollsBackObservationStateLeaseAndSchedule() {
+        var config = fixture(true, true, DUE);
+        jdbc.update("update health_check_configs set failure_threshold = 1 where id = ?", config.getId());
+        var original = claim();
+        var failure = new HealthCheckOutcome(HealthCheckOutcome.Kind.TARGET_FAILURE, 503, 2,
+                HealthCheckOutcome.ErrorCategory.HTTP_ERROR, null, Instant.now());
+        jdbc.execute("alter table health_transition_events add constraint test_block_transition check (false)");
+        try {
+            assertThatThrownBy(() -> observations.complete(original, failure)).hasRootCauseInstanceOf(java.sql.SQLException.class).hasStackTraceContaining("test_block_transition");
+            assertThat(activeExecution(config)).isEqualTo(original.executionId());
+            assertThat(configs.findById(config.getId()).orElseThrow().getNextCheckAt()).isEqualTo(DUE);
+            assertThat(history.count()).isZero();
+            assertThat(state(config).getStatus()).isEqualTo(UNKNOWN);
+        } finally {
+            jdbc.execute("alter table health_transition_events drop constraint test_block_transition");
+        }
+        expire(config);
+        var replacement = claim();
+        assertThat(observations.complete(original, failure).rejectionReason()).isEqualTo(STALE_LEASE);
+        assertThat(observations.complete(replacement, failure).accepted()).isTrue();
+        assertThat(jdbc.queryForList("select execution_id from health_transition_events", UUID.class))
+                .containsExactly(replacement.executionId());
+        assertThat(activeExecution(config)).isNull();
+        assertThat(configs.findById(config.getId()).orElseThrow().getNextCheckAt()).isAfter(replacement.claimedAt());
     }
 
     private HealthCheckConfig fixture(boolean active, boolean enabled, Instant due) {

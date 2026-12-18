@@ -1,5 +1,7 @@
 package com.opspilot.monitoring;
 
+import com.opspilot.monitoring.healthtransition.repository.HealthTransitionEventRepository;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -40,6 +42,8 @@ import static org.assertj.core.api.Assertions.*;
 class MonitoringObservationTests extends MonitoringPostgresTest {
     private static final Instant START = Instant.parse("2040-01-01T00:00:00Z");
 
+    @Autowired private HealthTransitionEventRepository transitions;
+    @Autowired private TransactionTemplate transaction;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private MonitoredServiceRepository services;
     @Autowired private HealthCheckConfigRepository configs;
@@ -72,6 +76,7 @@ class MonitoringObservationTests extends MonitoringPostgresTest {
         assertThat(state(config).snapshot()).isEqualTo(afterFailure);
         assertThat(state(config).getLastObservationAt()).isEqualTo(START.plusSeconds(4));
 
+        assertNoTransitions(config);
         var history = management.history(config.getOrganizationId(), config.getServiceId(),
                 START, START.plusSeconds(5), 0, 4);
         assertThat(history.items()).extracting(item -> item.outcomeKind())
@@ -153,6 +158,7 @@ class MonitoringObservationTests extends MonitoringPostgresTest {
             assertThat(reply.rejectionReason()).isEqualTo(RESOURCE_MISMATCH);
             assertThat(reply.currentStatus()).isNull();
         }
+        assertNoTransitions(config);
         assertThat(historySize(config)).isZero();
         assertThat(state(config).getStatus()).isEqualTo(UNKNOWN);
     }
@@ -179,6 +185,7 @@ class MonitoringObservationTests extends MonitoringPostgresTest {
         assertThat(revision(config)).isEqualTo(4);
         assertThat(observations.apply(nextFlight).rejectionReason()).isEqualTo(INACTIVE);
         assertThat(state(config).getStatus()).isEqualTo(HealthStatus.PAUSED);
+        assertNoTransitions(config);
         assertThat(historySize(config)).isZero();
     }
 
@@ -212,6 +219,68 @@ class MonitoringObservationTests extends MonitoringPostgresTest {
         });
     }
 
+    @Test
+    void capturesOnlyThresholdCrossingsInServiceOrder() {
+        var config = fixture();
+        var failures = new boolean[]{false, false, true, false, true, true, true, true, false, false};
+        for (int i = 0; i < failures.length; i++) {
+            var outcome = failures[i] ? new HealthCheckOutcome(TARGET_FAILURE, 503, 1, HTTP_ERROR, null, START.plusSeconds(i))
+                    : new HealthCheckOutcome(SUCCESS, 200, 1, null, null, START.plusSeconds(i));
+            var observation = observation(config, outcome);
+            assertThat(observations.apply(observation).accepted()).isTrue();
+            assertThat(observations.apply(observation).accepted()).isFalse();
+        }
+        var events = transitions.findByOrganizationIdAndServiceIdOrderByEventSequenceDesc(config.getOrganizationId(),
+                config.getServiceId(), org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+        assertThat(events).hasSize(2);
+        var down = events.getLast();
+        assertThat(down.getPreviousStatus()).isEqualTo(DEGRADED);
+        assertThat(down.getCurrentStatus()).isEqualTo(HealthStatus.DOWN);
+        assertThat(down.getObservedAt()).isEqualTo(START.plusSeconds(6));
+        assertThat(down.getConfigurationRevision()).isOne();
+        assertThat(down.getHttpStatusCode()).isEqualTo(503);
+        assertThat(down.getHealthCheckConfigId()).isEqualTo(config.getId());
+        var recovery = events.getFirst();
+        assertThat(recovery.getPreviousStatus()).isEqualTo(HealthStatus.DOWN);
+        assertThat(recovery.getCurrentStatus()).isEqualTo(HEALTHY);
+        assertThat(recovery.getObservedAt()).isEqualTo(START.plusSeconds(9));
+        assertThat(recovery.getId()).isNotEqualTo(down.getId());
+    }
+
+    @Test
+    void concurrentOutageIsInvisibleUntilCommitAndCapturedOnce() throws Exception {
+        var config = fixture();
+        observations.apply(observation(config, 1, 1));
+        jdbc.update("update health_check_configs set failure_threshold = 1 where id = ?", config.getId());
+        var outage = observation(config, new HealthCheckOutcome(TARGET_FAILURE, null, 1, TIMEOUT, null, START.plusSeconds(2)));
+        var written = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> transaction.execute(status -> {
+                var result = observations.apply(outage);
+                assertThat(transitions.findByExecutionId(outage.executionId())).isPresent();
+                written.countDown();
+                try {
+                    assertThat(release.await(8, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException interrupted) {
+                    throw new AssertionError(interrupted);
+                }
+                return result;
+            }));
+            try {
+                assertThat(written.await(8, TimeUnit.SECONDS)).isTrue();
+                assertThat(transitions.findByExecutionId(outage.executionId())).isEmpty();
+                var duplicate = pool.submit(() -> observations.apply(outage));
+                release.countDown();
+                assertThat(first.get(10, TimeUnit.SECONDS).accepted()).isTrue();
+                assertThat(duplicate.get(10, TimeUnit.SECONDS).rejectionReason()).isEqualTo(DUPLICATE);
+            } finally {
+                release.countDown();
+            }
+        }
+        assertThat(transitions.findByExecutionId(outage.executionId()).orElseThrow().getPreviousStatus()).isEqualTo(HEALTHY);
+    }
+
     private HealthCheckConfig fixture() {
         UUID tenant = UUID.randomUUID();
         var service = services.saveAndFlush(new MonitoredService(tenant, "Public API", "api", null,
@@ -227,6 +296,11 @@ class MonitoringObservationTests extends MonitoringPostgresTest {
     private long revision(HealthCheckConfig config) {
         return configs.findByOrganizationIdAndServiceId(config.getOrganizationId(), config.getServiceId())
                 .orElseThrow().getRevision();
+    }
+
+    private void assertNoTransitions(HealthCheckConfig config) {
+        assertThat(transitions.findByOrganizationIdAndServiceIdOrderByEventSequenceDesc(config.getOrganizationId(),
+                config.getServiceId(), org.springframework.data.domain.PageRequest.of(0, 1))).isEmpty();
     }
 
     private int historySize(HealthCheckConfig config) {
