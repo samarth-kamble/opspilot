@@ -54,6 +54,9 @@ public class Alert extends CreatedUpdatedEntity {
     @Enumerated(EnumType.STRING)
     private AlertResolutionReason resolutionReason;
 
+    private Instant acknowledgedAt;
+    private UUID acknowledgedBy;
+
     @Version
     private long version;
 

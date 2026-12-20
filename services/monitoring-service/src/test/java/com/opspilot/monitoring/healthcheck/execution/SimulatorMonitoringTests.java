@@ -127,6 +127,10 @@ class SimulatorMonitoringTests extends MonitoringPostgresTest {
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(jdbc.queryForList(
                 "select status from alerts where service_id=?",String.class,id(payment))).containsExactly("FIRING"));
+        var alert = monitor("GET","/api/v1/alerts?serviceId="+id(payment),null,200).get("items").get(0);
+        String alertPath = "/api/v1/alerts/"+alert.get("id").asString();
+        assertThat(monitor("GET",alertPath,null,200).get("opening").get("eventType").asString()).isEqualTo("SERVICE_DOWN");
+        assertThat(monitor("POST",alertPath+"/acknowledge",null,200).get("acknowledged").asBoolean()).isTrue();
         due(payment);
         verify(payment, 4, "DOWN", "TARGET_FAILURE", 503, "HTTP_ERROR");
         scenario("payment", Map.of("scenario", "HEALTHY"));
@@ -140,6 +144,14 @@ class SimulatorMonitoringTests extends MonitoringPostgresTest {
                 String.class,id(payment))).containsExactly("SERVICE_RECOVERED"));
         assertThat(jdbc.queryForList("select event_type from alert_occurrences where service_id=?",String.class,id(payment)))
                 .containsExactlyInAnyOrder("SERVICE_DOWN","SERVICE_RECOVERED");
+
+        var evidence = monitor("GET",alertPath+"/occurrences?size=1",null,200);
+        assertThat(evidence.get("hasNext").asBoolean()).isTrue();
+        assertThat(evidence.get("items").get(0).get("eventType").asString()).isEqualTo("SERVICE_RECOVERED");
+        assertThat(monitor("GET",alertPath+"/occurrences?page=1&size=1",null,200).get("items").get(0)
+                .get("httpStatusCode").asInt()).isEqualTo(503);
+        for (String action : List.of("acknowledge","unacknowledge"))
+            monitor("POST",alertPath+"/"+action,null,409);
 
         scenario("inventory", Map.of("scenario", "SLOW", "delayMs", 400));
         due(inventory);

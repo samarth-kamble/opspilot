@@ -56,6 +56,31 @@ class AlertProjectionTests extends MonitoringPostgresTest {
     int count(String table) { return db.queryForObject("select count(*) from "+table,Integer.class); }
 
     @Test
+    void acknowledgementSerializesWithRecoveryAndBelongsOnlyToThatEpisode(
+            @Autowired com.opspilot.monitoring.alert.management.AlertManagement alerts) throws Exception {
+        var probe = probe();
+        observation(probe,true);
+        assertThat(step()).isTrue();
+        UUID id = db.queryForObject("select id from alerts",UUID.class);
+        var actor = new com.opspilot.monitoring.security.MonitoringPrincipal(probe.tenant,UUID.randomUUID());
+        observation(probe,false);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(transaction -> {
+                alerts.acknowledge(actor,id,true);
+                try {
+                    assertThat(worker.submit(this::step).get(5,TimeUnit.SECONDS)).isFalse();
+                } catch (Exception failure) { throw new AssertionError(failure); }
+            });
+        }
+        assertThat(step()).isTrue();
+        assertThat(alerts.detail(probe.tenant,id).alert().acknowledgedBy()).isEqualTo(actor.userId());
+        observation(probe,true);
+        assertThat(step()).isTrue();
+        assertThat(db.queryForObject("select acknowledged_at is null and acknowledged_by is null from alerts where status='FIRING'",
+                Boolean.class)).isTrue();
+    }
+
+    @Test
     void replaysOutageRecoveryAndNewEpisodeInOrder() {
         var p=probe();
         observation(p,false);

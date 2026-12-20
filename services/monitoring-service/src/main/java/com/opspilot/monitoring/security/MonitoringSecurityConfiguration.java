@@ -43,6 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(IdentityAuthorizationProperties.class)
 class MonitoringSecurityConfiguration {
+    private static final String ALERTS = "/api/v1/alerts";
     private static final String SERVICES = "/api/v1/services";
     private static final String[] HEALTH = {"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"};
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
@@ -140,6 +141,10 @@ class MonitoringSecurityConfiguration {
                 .addFilterAfter(new LiveSessionFilter(identity, properties, json), BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, HEALTH).permitAll()
+                        .requestMatchers(HttpMethod.GET, ALERTS, ALERTS + "/*", ALERTS + "/*/occurrences")
+                                .hasAnyAuthority("OWNER", "ADMIN", "ENGINEER", "VIEWER")
+                        .requestMatchers(HttpMethod.POST, ALERTS + "/*/acknowledge", ALERTS + "/*/unacknowledge")
+                                .hasAnyAuthority("OWNER", "ADMIN", "ENGINEER")
                         .requestMatchers(HttpMethod.GET, SERVICES, SERVICES + "/*", SERVICES + "/*/health-check",
                                 SERVICES + "/*/health", SERVICES + "/*/health/history").hasAnyAuthority("OWNER", "ADMIN", "ENGINEER", "VIEWER")
                         .requestMatchers(HttpMethod.DELETE, SERVICES + "/*").hasAnyAuthority("OWNER", "ADMIN")

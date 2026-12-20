@@ -183,7 +183,13 @@ class AlertPersistenceTests extends MonitoringPostgresTest {
                     status,occurrence_count,first_seen_at,last_seen_at)
                 values (?,?,?,?,'HEALTH_CHECK','SERVICE_UNAVAILABLE','Existing','HIGH','FIRING',1,now(),now())
                 """,UUID.randomUUID(),tenant,service,FINGERPRINT);
+        Flyway.configure().dataSource(database).schemas(schema).target("5").load().migrate();
         Flyway.configure().dataSource(database).schemas(schema).load().migrate();
+        assertThat(jdbc.queryForObject("select acknowledged_at is null and acknowledged_by is null from alert_upgrade.alerts",Boolean.class)).isTrue();
+        assertThatThrownBy(() -> jdbc.update("update alert_upgrade.alerts set acknowledged_at=now()"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("update alert_upgrade.alerts set acknowledged_by=?",UUID.randomUUID()))
+                .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("select status from alert_upgrade.service_health_states where service_id=?",String.class,service)).isEqualTo("DOWN");
         assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.health_check_results where health_check_config_id=?",Integer.class,config)).isOne();
         assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.health_transition_events where execution_id=? and processed_at is null",Integer.class,execution)).isOne();

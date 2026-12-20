@@ -1159,3 +1159,11 @@ for automatic processing and MONITORING_ALERT_RECONCILIATION_ENABLED=true for
 optional bootstrap. Both default to false. ADR 0020 contains the local startup
 command and fingerprint, lifecycle and retry conventions. Verify Monitoring
 with Docker and OPSPILOT_SIMULATOR_JAR pointing to the packaged simulator.
+
+## Alert management (OP-07.3)
+
+Monitoring port 8082 exposes five tenant-scoped alert read and acknowledgement
+contracts. Lock the service and reread the episode before changing acknowledgement.
+Only firing episodes accept changes; retirement preserves the original actor and time.
+See ADR 0021 for the simulator outage/recovery workflow and Postman collection
+under docs/postman. Gateway routing is deferred to OP-07.5.

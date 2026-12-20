@@ -277,6 +277,94 @@ class MonitoringApiTests extends MonitoringPostgresTest {
                 .statusCode()).isEqualTo(404);
     }
 
+    private static final String ALERTS = "/api/v1/alerts";
+
+    private UUID insertAlert(UUID service) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into alerts(id,organization_id,service_id,fingerprint,source,alert_type,title,severity,status,
+                    occurrence_count,first_seen_at,last_seen_at)
+                values (?,?,?,?,'HEALTH_CHECK','SERVICE_UNAVAILABLE','Service unavailable','HIGH','FIRING',1,
+                    '2026-12-01T00:00:00Z','2026-12-01T00:00:00Z')
+                """,id,tenant,service,id.toString().replace("-","").repeat(2));
+        return id;
+    }
+
+    @Test
+    void filtersTenantAlertsUsingHalfOpenDatesAndStablePages() throws Exception {
+        var owner = token("OWNER");
+        UUID service = serviceId(create(owner,"alert-list"));
+        UUID first = insertAlert(service);
+        UUID second = insertAlert(service);
+        var before = first.toString().compareTo(second.toString()) < 0 ? first : second;
+        String query = ALERTS+"?status=FIRING&severity=HIGH&serviceId="+service
+                +"&source=HEALTH_CHECK&acknowledged=false&from=2026-12-01T00:00:00Z&to=2026-12-02T00:00:00Z&size=1&sort=firstSeenAt,asc";
+        var page = body(request("GET",query,owner,null));
+        assertThat(page.get("items").get(0).get("id").asString()).isEqualTo(before.toString());
+        assertThat(page.get("items").get(0).get("serviceName").asString()).isEqualTo("alert-list service");
+        assertThat(page.get("hasNext").asBoolean()).isTrue();
+        assertThat(body(request("GET",query+"&page=1",owner,null)).get("hasNext").asBoolean()).isFalse();
+        for (String filter : List.of("severity=LOW","status=RESOLVED","acknowledged=true","serviceId="+UUID.randomUUID(),
+                "to=2026-12-01T00:00:00Z","from=2026-12-01T00:00:00.000000001Z")) {
+            assertThat(body(request("GET",ALERTS+"?"+filter,owner,null)).get("items").size()).isZero();
+        }
+        for (String invalid : List.of("page=-1","size=101","sort=title,asc","from=yesterday","severity=BAD","status=BAD",
+                "serviceId=bad","acknowledged=maybe","from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"))
+            assertThat(request("GET",ALERTS+"?"+invalid,owner,null).statusCode()).as(invalid).isEqualTo(400);
+    }
+
+    @Test
+    void protectsAlertReadsAndMutationsAndRetainsHistoricalAccess() throws Exception {
+        var owner = token("OWNER");
+        var service = create(owner,"alert-rbac");
+        String path = ALERTS+"/"+insertAlert(serviceId(service));
+        assertThat(request("GET",ALERTS,null,null).statusCode()).isEqualTo(401);
+        for (String role : List.of("OWNER","ADMIN","ENGINEER","VIEWER")) {
+            String jwt = token(role);
+            assertThat(request("GET",ALERTS,jwt,null).statusCode()).isEqualTo(200);
+            var detail = body(request("GET",path,jwt,null));
+            assertThat(detail.get("status").asString()).isEqualTo("FIRING");
+            assertThat(detail.get("opening").isNull()).isTrue();
+            assertThat(body(request("GET",path+"/occurrences",jwt,null)).get("items").size()).isZero();
+            int expected = role.equals("VIEWER") ? 403 : 200;
+            for (String action : List.of("acknowledge","unacknowledge","unacknowledge"))
+                assertThat(request("POST",path+"/"+action,jwt,null).statusCode()).isEqualTo(expected);
+        }
+        var foreign = sign(KEY,ISSUER,AUDIENCE,UUID.randomUUID(),"OWNER",false);
+        assertThat(body(request("GET",ALERTS,foreign,null)).get("items").size()).isZero();
+        for (String suffix : List.of("","/occurrences","/acknowledge","/unacknowledge")) {
+            String method = suffix.contains("acknowledge") ? "POST" : "GET";
+            assertThat(request(method,path+suffix,foreign,null).statusCode()).isEqualTo(404);
+            assertThat(request(method,ALERTS+"/"+UUID.randomUUID()+suffix,owner,null).statusCode()).isEqualTo(404);
+        }
+        assertThat(request("DELETE",service,owner,null).statusCode()).isEqualTo(204);
+        assertThat(request("GET",path,owner,null).statusCode()).isEqualTo(200);
+        VALIDATION_STATUS.set(503);
+        assertThat(request("GET",path,owner,null).statusCode()).isEqualTo(503);
+    }
+
+    @Test
+    void concurrentActorsPreserveFirstAcknowledgementAndNoOpTimestamps() throws Exception {
+        var owner = token("OWNER");
+        UUID firstUser = user;
+        user = UUID.randomUUID();
+        var engineer = token("ENGINEER");
+        String path = ALERTS+"/"+insertAlert(serviceId(create(owner,"ack-race")));
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var replies = workers.invokeAll(List.<Callable<HttpResponse<String>>>of(
+                    () -> request("POST",path+"/acknowledge",owner,null),
+                    () -> request("POST",path+"/acknowledge",engineer,null)));
+            var left = body(replies.getFirst().get());
+            var right = body(replies.getLast().get());
+            assertThat(left.get("acknowledgedBy").asString()).isIn(firstUser.toString(),user.toString());
+            assertThat(left).isEqualTo(right);
+            var cleared = body(request("POST",path+"/unacknowledge",owner,null));
+            assertThat(cleared.get("acknowledged").asBoolean()).isFalse();
+            assertThat(cleared.get("acknowledgedBy").isNull()).isTrue();
+            assertThat(body(request("POST",path+"/unacknowledge",engineer,null))).isEqualTo(cleared);
+        }
+    }
+
     private void seedObservations(String path) {
         jdbc.update("update service_health_states set consecutive_failures=2, last_checked_at=now() where service_id=?",
                 serviceId(path));
