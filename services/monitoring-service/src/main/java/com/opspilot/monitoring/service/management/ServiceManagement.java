@@ -25,6 +25,8 @@ import jakarta.persistence.criteria.Predicate;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
+import com.opspilot.monitoring.healthtransition.AdministrativeTransitions;
+import static com.opspilot.monitoring.healthtransition.enums.HealthTransitionEventType.*;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -39,8 +41,11 @@ public class ServiceManagement {
     private final ServiceHealthStateRepository states;
     private final HealthCheckResultRepository results;
 
+    private final AdministrativeTransitions transitions;
+
     public ServiceManagement(MonitoredServiceRepository services, HealthCheckConfigRepository configs,
-            ServiceHealthStateRepository states, HealthCheckResultRepository results) {
+            ServiceHealthStateRepository states, HealthCheckResultRepository results, AdministrativeTransitions transitions) {
+        this.transitions = transitions;
         this.services = services;
         this.configs = configs;
         this.states = states;
@@ -129,7 +134,10 @@ public class ServiceManagement {
         next.validate(HttpStatus.BAD_REQUEST);
         if (existing.isEmpty() || !before.equals(next)) {
             Instant now = Instant.now();
-            if (existing.isPresent()) config.advanceRevision();
+            if (existing.isPresent()) {
+                config.advanceRevision();
+                transitions.record(tenant, id, config, MONITORING_RECONFIGURED);
+            }
             boolean paused = state.getStatus() == HealthStatus.PAUSED || !config.isEnabled();
             config.configureRequest(next.endpoint(), next.method(), next.min(), next.max());
             config.configureTiming(next.interval(), next.timeout(), next.failures(), next.recoveries());
@@ -157,6 +165,7 @@ public class ServiceManagement {
         if (!config.isEnabled() || state.getStatus() == HealthStatus.PAUSED) {
             Instant now = Instant.now();
             config.advanceRevision();
+            transitions.record(tenant, id, config, MONITORING_RESUMED);
             config.setEnabled(true);
             config.setNextCheckAt(now);
             state.resetObservations(HealthStatus.UNKNOWN, now);
@@ -189,9 +198,14 @@ public class ServiceManagement {
 
     private ServiceHealthState pauseMonitoring(UUID tenant, UUID id, boolean deactivating) {
         var state = stateForWrite(tenant, id);
-        configs.findByOrganizationIdAndServiceId(tenant, id).ifPresent(config -> {
+        var existing = configs.findByOrganizationIdAndServiceId(tenant, id);
+        if (existing.isEmpty() && (deactivating || state.getStatus() != HealthStatus.PAUSED)) {
+            transitions.record(tenant, id, null, deactivating ? SERVICE_DEACTIVATED : MONITORING_PAUSED);
+        }
+        existing.ifPresent(config -> {
             if (deactivating || config.isEnabled() || state.getStatus() != HealthStatus.PAUSED) {
                 config.advanceRevision();
+                transitions.record(tenant, id, config, deactivating ? SERVICE_DEACTIVATED : MONITORING_PAUSED);
             }
             config.setEnabled(false);
             config.setNextCheckAt(null);

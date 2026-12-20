@@ -185,7 +185,8 @@ class MonitoringObservationTests extends MonitoringPostgresTest {
         assertThat(revision(config)).isEqualTo(4);
         assertThat(observations.apply(nextFlight).rejectionReason()).isEqualTo(INACTIVE);
         assertThat(state(config).getStatus()).isEqualTo(HealthStatus.PAUSED);
-        assertNoTransitions(config);
+        assertThat(jdbc.queryForList("select event_type from health_transition_events where service_id=? order by event_sequence",
+                String.class, service)).containsExactly("MONITORING_PAUSED","MONITORING_RESUMED","SERVICE_DEACTIVATED");
         assertThat(historySize(config)).isZero();
     }
 

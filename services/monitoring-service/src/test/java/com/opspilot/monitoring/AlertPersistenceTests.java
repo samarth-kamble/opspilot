@@ -171,10 +171,22 @@ class AlertPersistenceTests extends MonitoringPostgresTest {
         jdbc.update("insert into alert_upgrade.service_health_states(service_id,organization_id,status) values (?,?,'DOWN')",service,tenant);
         jdbc.update("insert into alert_upgrade.health_check_results(id,organization_id,service_id,health_check_config_id,is_success,checked_at) values (?,?,?,?,false,now())",
                 UUID.randomUUID(),tenant,service,config);
+        Flyway.configure().dataSource(database).schemas(schema).target("4").load().migrate();
+        UUID execution = UUID.randomUUID();
+        jdbc.update("""
+                insert into alert_upgrade.health_transition_events(id,organization_id,service_id,health_check_config_id,
+                    execution_id,configuration_revision,event_type,previous_status,current_status,observed_at,error_type)
+                values (?,?,?,?,?,1,'SERVICE_DOWN','DEGRADED','DOWN',now(),'TIMEOUT')
+                """,UUID.randomUUID(),tenant,service,config,execution);
+        jdbc.update("""
+                insert into alert_upgrade.alerts(id,organization_id,service_id,fingerprint,source,alert_type,title,severity,
+                    status,occurrence_count,first_seen_at,last_seen_at)
+                values (?,?,?,?,'HEALTH_CHECK','SERVICE_UNAVAILABLE','Existing','HIGH','FIRING',1,now(),now())
+                """,UUID.randomUUID(),tenant,service,FINGERPRINT);
         Flyway.configure().dataSource(database).schemas(schema).load().migrate();
         assertThat(jdbc.queryForObject("select status from alert_upgrade.service_health_states where service_id=?",String.class,service)).isEqualTo("DOWN");
         assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.health_check_results where health_check_config_id=?",Integer.class,config)).isOne();
-        assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.health_transition_events",Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.alerts",Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.health_transition_events where execution_id=? and processed_at is null",Integer.class,execution)).isOne();
+        assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.alerts where opening_event_id is null and status='FIRING'",Integer.class)).isOne();
     }
 }

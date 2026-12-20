@@ -1,0 +1,288 @@
+package com.opspilot.monitoring.alert.processing;
+
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import com.opspilot.monitoring.service.management.ServiceManagement;
+import com.opspilot.monitoring.service.api.ServiceContracts.ConfigurationInput;
+import com.opspilot.monitoring.support.MonitoringPostgresTest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static org.assertj.core.api.Assertions.*;
+
+class AlertProjectionTests extends MonitoringPostgresTest {
+    @Autowired JdbcTemplate db;
+    @Autowired AlertProjection projection;
+    @Autowired ServiceManagement management;
+    @Autowired TransactionTemplate tx;
+    record Probe(UUID tenant,UUID service,UUID config) {}
+
+    @DynamicPropertySource
+    static void isolate(DynamicPropertyRegistry registry) { useIsolatedSchema(registry,"alert_projection"); }
+
+    @BeforeEach
+    void clean() { db.execute("truncate services cascade"); }
+
+    Probe probe() {
+        var p = new Probe(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
+        db.update("insert into services(id,organization_id,name,slug,environment,service_type,created_by) values (?,?,'Probe','probe','TEST','OTHER',?)",
+                p.service,p.tenant,UUID.randomUUID());
+        db.update("insert into health_check_configs(id,organization_id,service_id,endpoint_url) values (?,?,?,'https://probe.test')",
+                p.config,p.tenant,p.service);
+        db.update("insert into service_health_states(service_id,organization_id,status) values (?,?,'DOWN')",p.service,p.tenant);
+        return p;
+    }
+
+    UUID observation(Probe p, boolean outage) {
+        UUID id = UUID.randomUUID();
+        db.update("""
+                insert into health_transition_events(id,organization_id,service_id,health_check_config_id,
+                    execution_id,configuration_revision,event_type,previous_status,current_status,
+                    observed_at,http_status_code,error_type)
+                select ?,organization_id,service_id,id,?,revision,?,?,?,clock_timestamp(),?,?
+                from health_check_configs where id=?
+                """,id,UUID.randomUUID(),outage?"SERVICE_DOWN":"SERVICE_RECOVERED",outage?"HEALTHY":"DOWN",
+                outage?"DOWN":"HEALTHY",outage?503:200,outage?"HTTP_ERROR":null,p.config);
+        return id;
+    }
+    boolean step() { return projection.processOne(1000,60000); }
+    int count(String table) { return db.queryForObject("select count(*) from "+table,Integer.class); }
+
+    @Test
+    void replaysOutageRecoveryAndNewEpisodeInOrder() {
+        var p=probe();
+        observation(p,false);
+        UUID first=observation(p,true);
+        observation(p,false);
+        UUID second=observation(p,true);
+        assertThat(projection.reconcileOne()).isFalse();
+        for(int i=0;i<4;i++) assertThat(step()).isTrue();
+        assertThat(step()).isFalse();
+        assertThat(db.queryForList("select opening_event_id from alerts order by first_seen_at",UUID.class)).containsExactly(first,second);
+        assertThat(db.queryForList("select status from alerts order by first_seen_at",String.class)).containsExactly("RESOLVED","FIRING");
+        assertThat(db.queryForList("select distinct occurrence_count from alerts",Long.class)).containsExactly(1L);
+        assertThat(count("alert_occurrences")).isEqualTo(3);
+        assertThat(db.queryForList("select distinct fingerprint from alerts",String.class)).hasSize(1);
+        db.update("update health_transition_events set processed_at=null where id=?",first);
+        assertThat(step()).isTrue();
+        assertThat(count("alert_occurrences")).isEqualTo(3);
+    }
+
+    @Test
+    void managementChangesRetireOnlyTheirEpisode() {
+        var p=probe();
+        observation(p,true);
+        management.pause(p.tenant,p.service);
+        management.pause(p.tenant,p.service);
+        management.resume(p.tenant,p.service);
+        observation(p,true);
+        var update=new ConfigurationInput("https://other.test",null,null,null,null,null,null,null);
+        management.configure(p.tenant,p.service,update);
+        management.configure(p.tenant,p.service,update);
+        observation(p,true);
+        management.deactivate(p.tenant,p.service);
+        for(int i=0;i<7;i++) assertThat(step()).isTrue();
+        assertThat(step()).isFalse();
+        assertThat(db.queryForList("select resolution_reason from alerts order by first_seen_at",String.class))
+                .containsExactly("MONITORING_PAUSED","MONITORING_RECONFIGURED","SERVICE_DEACTIVATED");
+        assertThat(count("alert_occurrences")).isEqualTo(6);
+        var unconfigured=probe();
+        db.update("delete from health_check_configs where id=?",unconfigured.config);
+        management.deactivate(unconfigured.tenant,unconfigured.service);
+        assertThat(step()).isTrue();
+        assertThat(count("alerts")).isEqualTo(3);
+    }
+
+    @Test
+    void retryAfterRollbackBlocksOnlyFailedStream() {
+        var p=probe();
+        UUID first=observation(p,true);
+        UUID recovery=observation(p,false);
+        var other=probe();
+        observation(other,true);
+        db.execute("alter table health_transition_events add constraint fail_marker check (id<>'"+first+"' or processed_at is null)");
+        try {
+            assertThat(step()).isTrue();
+            assertThat(count("alerts")).isZero();
+            assertThat(count("alert_occurrences")).isZero();
+            assertThat(step()).isTrue();
+            assertThat(step()).isFalse();
+            assertThat(db.queryForObject("select attempts from health_transition_events where id=?",Integer.class,first)).isOne();
+        } finally {
+            db.execute("alter table health_transition_events drop constraint fail_marker");
+        }
+        db.update("update health_transition_events set retry_at=now() where id=?",first);
+        assertThat(step()).isTrue();
+        db.execute("alter table health_transition_events add constraint fail_resolution check (id<>'"+recovery+"' or processed_at is null)");
+        try {
+            assertThat(step()).isTrue();
+            assertThat(db.queryForObject("select status from alerts where service_id=?",String.class,p.service)).isEqualTo("FIRING");
+            assertThat(count("alert_occurrences")).isEqualTo(2);
+        } finally { db.execute("alter table health_transition_events drop constraint fail_resolution"); }
+        db.update("update health_transition_events set retry_at=now() where id=?",recovery);
+        assertThat(step()).isTrue();
+        assertThat(count("alert_occurrences")).isEqualTo(3);
+    }
+
+    @Test
+    void lateCommitAndServiceLockDoNotSkipOlderSequence() throws Exception {
+        var first=probe();
+        var second=probe();
+        var inserted=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        try(var pool=Executors.newSingleThreadExecutor()) {
+            var writer=pool.submit(()->tx.executeWithoutResult(status->{
+                db.queryForList("select id from services where id=? for update",first.service);
+                observation(first,true);
+                inserted.countDown();
+                try { assertThat(release.await(8,TimeUnit.SECONDS)).isTrue(); }
+                catch(InterruptedException interrupted){throw new AssertionError(interrupted);}
+            }));
+            try {
+                assertThat(inserted.await(8,TimeUnit.SECONDS)).isTrue();
+                observation(second,true);
+                assertThat(step()).isTrue();
+                assertThat(db.queryForList("select service_id from alerts",UUID.class)).containsExactly(second.service);
+            } finally {release.countDown();}
+            writer.get(8,TimeUnit.SECONDS);
+        }
+        assertThat(step()).isTrue();
+        assertThat(count("alerts")).isEqualTo(2);
+    }
+
+    @Test
+    void lifecycleWriteFailureRollsBackManagementChange() {
+        var p = probe();
+        db.execute("alter table health_transition_events add constraint reject_pause check(event_type<>'MONITORING_PAUSED')");
+        try {
+            assertThatThrownBy(() -> management.pause(p.tenant,p.service))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(db.queryForObject("select revision=1 and is_enabled from health_check_configs where id=?",Boolean.class,p.config)).isTrue();
+            assertThat(count("health_transition_events")).isZero();
+        } finally { db.execute("alter table health_transition_events drop constraint reject_pause"); }
+    }
+
+    @Test
+    void kindConstraintsSeparateAdministrativeAndHttpIdentity() {
+        var p = probe();
+        var event = observation(p,true);
+        assertThatThrownBy(() -> db.update("update health_transition_events set execution_id=null where id=?",event))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> db.update("update health_transition_events set event_type='MONITORING_RESUMED' where id=?",event))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        management.pause(p.tenant,p.service);
+        assertThatThrownBy(() -> db.update("update health_transition_events set previous_revision=null where event_type='MONITORING_PAUSED'"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void simultaneousBootstrapOnlyProjectsEligibleDownService() throws Exception {
+        var down = probe();
+        var paused = probe();
+        var healthy = probe();
+        var inactive = probe();
+        var missingConfig = probe();
+        db.update("update health_check_configs set is_enabled=false where id=?",paused.config);
+        db.update("update service_health_states set status='HEALTHY' where service_id=?",healthy.service);
+        db.update("update services set is_active=false where id=?",inactive.service);
+        db.update("delete from health_check_configs where id=?",missingConfig.config);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var attempt = pool.submit(projection::reconcileOne);
+            projection.reconcileOne();
+            attempt.get(8,TimeUnit.SECONDS);
+        }
+        assertThat(projection.reconcileOne()).isFalse();
+        assertThat(db.queryForList("select service_id from alerts",UUID.class)).containsExactly(down.service);
+        assertThat(count("alert_occurrences")).isOne();
+    }
+
+    @Test
+    void lockedServiceHeadCannotBeOvertakenByAnotherWorker() throws Exception {
+        var p = probe();
+        observation(p,true);
+        observation(p,false);
+        var other = probe();
+        observation(other,true);
+        var locked = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var transaction = pool.submit(() -> tx.executeWithoutResult(status -> {
+                db.queryForList("select id from services where id=? for update",p.service);
+                locked.countDown();
+                try { assertThat(release.await(8,TimeUnit.SECONDS)).isTrue(); }
+                catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
+            }));
+            try {
+                assertThat(locked.await(8,TimeUnit.SECONDS)).isTrue();
+                assertThat(step()).isTrue();
+                assertThat(step()).isFalse();
+                assertThat(db.queryForList("select service_id from alerts",UUID.class)).containsExactly(other.service);
+            } finally { release.countDown(); }
+            transaction.get(8,TimeUnit.SECONDS);
+            var both = pool.submit(this::step);
+            step();
+            both.get(8,TimeUnit.SECONDS);
+            step();
+            assertThat(db.queryForList("select status from alerts where service_id=?",String.class,p.service))
+                    .containsExactly("RESOLVED");
+            assertThat(count("alert_occurrences")).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void retryDelayCapsWithoutCounterOverflow() {
+        var p = probe();
+        UUID event = observation(p,true);
+        db.execute("alter table alert_occurrences add constraint fail_evidence check(false)");
+        try {
+            for (int attempt=0; attempt<3; attempt++) {
+                assertThat(projection.processOne(1000,2000)).isTrue();
+                double ms = db.queryForObject("select extract(epoch from retry_at-last_attempt_at)*1000 from health_transition_events where id=?",
+                        Double.class,event);
+                assertThat(ms).isBetween(attempt == 0 ? 999d : 1999d,attempt == 0 ? 1050d : 2050d);
+                db.update("update health_transition_events set retry_at=now() where id=?",event);
+            }
+            db.update("update health_transition_events set attempts=2147483647 where id=?",event);
+            assertThat(step()).isTrue();
+            assertThat(db.queryForObject("select attempts from health_transition_events where id=?",Integer.class,event))
+                    .isEqualTo(Integer.MAX_VALUE);
+        } finally { db.execute("alter table alert_occurrences drop constraint fail_evidence"); }
+    }
+
+    @Test
+    void inFlightRecoveryKeepsOriginalEvidenceTimeAfterBootstrap() {
+        var p=probe();
+        assertThat(projection.reconcileOne()).isTrue();
+        UUID event=observation(p,false);
+        db.update("update health_transition_events set observed_at=observed_at-interval '1 minute' where id=?",event);
+        assertThat(step()).isTrue();
+        assertThat(db.queryForObject("""
+                select a.resolved_at=e.created_at and o.observed_at=e.observed_at and o.observed_at<a.first_seen_at
+                from alerts a join alert_occurrences o on o.alert_id=a.id
+                join health_transition_events e on e.id=o.source_event_id where e.id=?
+                """,Boolean.class,event)).isTrue();
+    }
+
+    @Test
+    void reconciliationDetectsAndRetiresWithoutInventingObservation() {
+        var p=probe();
+        assertThat(projection.reconcileOne()).isTrue();
+        assertThat(projection.reconcileOne()).isFalse();
+        db.update("update service_health_states set status='UNKNOWN' where service_id=?",p.service);
+        assertThat(projection.reconcileOne()).isFalse();
+        db.update("update health_check_configs set revision=revision+1 where id=?",p.config);
+        assertThat(projection.reconcileOne()).isTrue();
+        assertThat(db.queryForList("select resolution_reason from alerts",String.class)).containsExactly("STATE_RECONCILED");
+        assertThat(db.queryForList("select event_type from alert_occurrences order by observed_at",String.class))
+                .containsExactly("RECONCILED_DOWN","STATE_RECONCILED");
+        assertThat(db.queryForObject("select count(execution_id) from health_transition_events",Integer.class)).isZero();
+        assertThat(projection.reconcileOne()).isFalse();
+    }
+}

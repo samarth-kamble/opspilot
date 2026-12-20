@@ -1148,3 +1148,14 @@ lock, revision, execution uniqueness and tenant-consistent evidence keys.
 Probe-history retention must leave transition evidence intact. ADR 0019 covers
 sequence visibility, existing DOWN services and future administrative reconciliation.
 Automatic episode processing remains deferred.
+
+## Automatic alert projection (OP-07.2)
+
+V5 extends the Monitoring transition stream with administrative lifecycle and
+reconciliation records. Hold the service lock before applying its earliest
+eligible event. Commit episode, evidence and processed marker together.
+Retries preserve service order. Set MONITORING_ALERT_PROCESSOR_ENABLED=true
+for automatic processing and MONITORING_ALERT_RECONCILIATION_ENABLED=true for
+optional bootstrap. Both default to false. ADR 0020 contains the local startup
+command and fingerprint, lifecycle and retry conventions. Verify Monitoring
+with Docker and OPSPILOT_SIMULATOR_JAR pointing to the packaged simulator.

@@ -1,5 +1,6 @@
 package com.opspilot.monitoring;
 
+import com.opspilot.monitoring.alert.processing.AlertProjection;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -53,8 +54,11 @@ class PendingTransitionRestartTests extends MonitoringPostgresTest {
 
     @Test
     @Order(2)
-    void restartedApplicationReadsPendingOutage(@Autowired HealthTransitionEventRepository events) {
+    void restartedApplicationReadsPendingOutage(@Autowired HealthTransitionEventRepository events,
+            @Autowired AlertProjection projection) {
         assertThat(events.findByProcessedAtIsNullOrderByEventSequence(PageRequest.of(0, 1)))
                 .singleElement().satisfies(event -> assertThat(event.getExecutionId()).isEqualTo(EXECUTION));
+        assertThat(projection.processOne(1000,60000)).isTrue();
+        assertThat(events.findByExecutionId(EXECUTION).orElseThrow().getProcessedAt()).isNotNull();
     }
 }

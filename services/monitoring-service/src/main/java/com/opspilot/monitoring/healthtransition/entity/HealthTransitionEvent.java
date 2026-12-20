@@ -28,7 +28,7 @@ public class HealthTransitionEvent {
 
     private UUID executionId;
 
-    private long configurationRevision;
+    private Long configurationRevision;
 
     @Enumerated(EnumType.STRING)
     private HealthTransitionEventType eventType;
@@ -93,7 +93,7 @@ public class HealthTransitionEvent {
         return executionId;
     }
 
-    public long getConfigurationRevision() {
+    public Long getConfigurationRevision() {
         return configurationRevision;
     }
 

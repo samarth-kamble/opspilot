@@ -69,6 +69,8 @@ class SimulatorMonitoringTests extends MonitoringPostgresTest {
         useIsolatedSchema(properties, "scheduler_simulator");
         simulatorPort = startSimulator();
         identity = startIdentityFixture();
+        properties.add("monitoring.alert.processor-enabled", () -> true);
+        properties.add("monitoring.alert.poll-ms", () -> 100);
         properties.add("monitoring.scheduler.enabled", () -> true);
         properties.add("monitoring.scheduler.poll-interval-ms", () -> 100);
         properties.add("monitoring.scheduler.concurrency", () -> 3);
@@ -123,12 +125,21 @@ class SimulatorMonitoringTests extends MonitoringPostgresTest {
         assertThat(health(payment).get("consecutiveFailures").asInt()).isEqualTo(2);
         assertThat(health(order).get("status").asString()).isEqualTo("HEALTHY");
 
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select status from alerts where service_id=?",String.class,id(payment))).containsExactly("FIRING"));
+        due(payment);
+        verify(payment, 4, "DOWN", "TARGET_FAILURE", 503, "HTTP_ERROR");
         scenario("payment", Map.of("scenario", "HEALTHY"));
         due(payment);
-        verify(payment, 4, "DOWN", "SUCCESS", 200, null);
+        verify(payment, 5, "DOWN", "SUCCESS", 200, null);
         assertThat(health(payment).get("consecutiveSuccesses").asInt()).isEqualTo(1);
         due(payment);
-        verify(payment, 5, "HEALTHY", "SUCCESS", 200, null);
+        verify(payment, 6, "HEALTHY", "SUCCESS", 200, null);
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(jdbc.queryForList(
+                "select resolution_reason from alerts where service_id=? and status='RESOLVED' and occurrence_count=1",
+                String.class,id(payment))).containsExactly("SERVICE_RECOVERED"));
+        assertThat(jdbc.queryForList("select event_type from alert_occurrences where service_id=?",String.class,id(payment)))
+                .containsExactlyInAnyOrder("SERVICE_DOWN","SERVICE_RECOVERED");
 
         scenario("inventory", Map.of("scenario", "SLOW", "delayMs", 400));
         due(inventory);
@@ -151,11 +162,11 @@ class SimulatorMonitoringTests extends MonitoringPostgresTest {
 
         monitor("POST", payment + "/pause", null, 200);
         scenario("payment", Map.of("scenario", "UNAVAILABLE"));
-        assertStopped(payment, 5);
-        monitor("POST", payment + "/resume", null, 200);
-        verify(payment, 6, "DEGRADED", "TARGET_FAILURE", 503, "HTTP_ERROR");
-        monitor("DELETE", payment, null, 204);
         assertStopped(payment, 6);
+        monitor("POST", payment + "/resume", null, 200);
+        verify(payment, 7, "DEGRADED", "TARGET_FAILURE", 503, "HTTP_ERROR");
+        monitor("DELETE", payment, null, 204);
+        assertStopped(payment, 7);
 
         var stored = jdbc.queryForList("select distinct error_message from health_check_results where error_message is not null",
                 String.class);
