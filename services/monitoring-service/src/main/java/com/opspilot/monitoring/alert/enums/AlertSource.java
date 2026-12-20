@@ -1,5 +1,5 @@
 package com.opspilot.monitoring.alert.enums;
 
 public enum AlertSource {
-    HEALTH_CHECK
+    HEALTH_CHECK, EXTERNAL_WEBHOOK
 }

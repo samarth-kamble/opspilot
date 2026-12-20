@@ -29,10 +29,12 @@ public class AlertProjection {
     }
     private record Effect(Event event, String outcome) {}
     private final JdbcTemplate db;
+    private final ExternalAlertProjection external;
     private final TransactionTemplate tx;
     private final MeterRegistry metrics;
 
-    public AlertProjection(JdbcTemplate db, PlatformTransactionManager manager, MeterRegistry metrics) {
+    public AlertProjection(JdbcTemplate db, PlatformTransactionManager manager, MeterRegistry metrics, ExternalAlertProjection external) {
+        this.external = external;
         this.db = db;
         this.metrics = metrics;
         tx = new TransactionTemplate(manager);
@@ -115,12 +117,28 @@ public class AlertProjection {
         return db.query("""
                 select a.id,a.health_check_config_id,a.configuration_revision,o.event_sequence from alerts a
                 left join health_transition_events o on o.id=a.opening_event_id
-                where a.organization_id=? and a.service_id=? and a.fingerprint=? and a.status='FIRING'
+                where a.organization_id=? and a.service_id=? and a.fingerprint=? and a.status='FIRING' and a.source='HEALTH_CHECK'
                 """,(r,i)->new Episode(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
                 r.getObject(3,Long.class),r.getObject(4,Long.class)),e.tenant,e.service,fingerprint);
     }
 
     private String apply(Event e) {
+        switch (e.type) {
+            case EXTERNAL_FIRING, EXTERNAL_RESOLVED -> {
+                String effect = external.apply(e.id);
+                mark(e);
+                return effect;
+            }
+            case INTEGRATION_DISABLED, SERVICE_DEACTIVATED -> {
+                if (!external.retireBatch(e.id,e.service,e.type == HealthTransitionEventType.SERVICE_DEACTIVATED))
+                    return "retirement_batch";
+                if (e.type == HealthTransitionEventType.INTEGRATION_DISABLED) {
+                    mark(e);
+                    return "retired";
+                }
+            }
+            default -> { }
+        }
         String fingerprint = AlertFingerprint.of(e.tenant,e.service,AlertSource.HEALTH_CHECK,AlertType.SERVICE_UNAVAILABLE);
         var episodes = firing(e,fingerprint);
         Episode active = episodes.isEmpty() ? null : episodes.getFirst();
@@ -227,10 +245,10 @@ public class AlertProjection {
 
     private static final String CANDIDATES = """
             from (select service_id from service_health_states where status='DOWN'
-                  union select service_id from alerts where status='FIRING') candidates
+                  union select service_id from alerts where status='FIRING' and source='HEALTH_CHECK') candidates
             join services s on s.id=candidates.service_id left join health_check_configs c on c.service_id=s.id
             left join service_health_states h on h.service_id=s.id
-            left join alerts a on a.service_id=s.id and a.status='FIRING'
+            left join alerts a on a.service_id=s.id and a.status='FIRING' and a.source='HEALTH_CHECK'
             where not exists(select 1 from health_transition_events e where e.service_id=s.id and e.processed_at is null)
             and ((a.id is null and s.is_active and c.is_enabled and h.status='DOWN')
               or (a.id is not null and (not s.is_active or c.is_enabled is not true

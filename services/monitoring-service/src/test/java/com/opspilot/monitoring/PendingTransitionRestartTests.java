@@ -1,6 +1,13 @@
 package com.opspilot.monitoring;
 
 import com.opspilot.monitoring.alert.processing.AlertProjection;
+import com.opspilot.monitoring.integration.IntegrationManagement;
+import com.opspilot.monitoring.integration.WebhookIngestion;
+import com.opspilot.monitoring.integration.WebhookContracts.*;
+import com.opspilot.monitoring.alert.enums.AlertSeverity;
+import com.opspilot.monitoring.alert.enums.AlertStatus;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -24,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class PendingTransitionRestartTests extends MonitoringPostgresTest {
+    private static UUID externalDelivery;
     private static final UUID EXECUTION = UUID.randomUUID();
 
     @DynamicPropertySource
@@ -34,7 +42,8 @@ class PendingTransitionRestartTests extends MonitoringPostgresTest {
     @Test
     @Order(1)
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
-    void commitOutageThenStopApplication(@Autowired JdbcTemplate jdbc, @Autowired ApplyHealthCheckObservation processor) {
+    void commitOutageThenStopApplication(@Autowired JdbcTemplate jdbc, @Autowired ApplyHealthCheckObservation processor,
+            @Autowired IntegrationManagement integrations,@Autowired WebhookIngestion ingress) throws Exception {
         var tenant = UUID.randomUUID();
         var service = UUID.randomUUID();
         var config = UUID.randomUUID();
@@ -50,15 +59,23 @@ class PendingTransitionRestartTests extends MonitoringPostgresTest {
                 HealthCheckOutcome.ErrorCategory.HTTP_ERROR, null, Instant.now());
         assertThat(processor.apply(new HealthCheckObservation(EXECUTION, tenant, service, config, 1, failure))
                 .transitioned()).isTrue();
+        var machine=integrations.create(tenant,new Create(service,"Restart test",Type.GENERIC_WEBHOOK));
+        var digest=MessageDigest.getInstance("SHA-256").digest(machine.token().getBytes(StandardCharsets.US_ASCII));
+        externalDelivery=ingress.accept(machine.integration().id(),digest,
+                new Event("first","availability",1,AlertStatus.FIRING,AlertSeverity.HIGH,"External outage",null,Instant.EPOCH)).deliveryId();
     }
 
     @Test
     @Order(2)
     void restartedApplicationReadsPendingOutage(@Autowired HealthTransitionEventRepository events,
-            @Autowired AlertProjection projection) {
+            @Autowired AlertProjection projection,@Autowired JdbcTemplate db) {
         assertThat(events.findByProcessedAtIsNullOrderByEventSequence(PageRequest.of(0, 1)))
                 .singleElement().satisfies(event -> assertThat(event.getExecutionId()).isEqualTo(EXECUTION));
         assertThat(projection.processOne(1000,60000)).isTrue();
         assertThat(events.findByExecutionId(EXECUTION).orElseThrow().getProcessedAt()).isNotNull();
+        assertThat(projection.processOne(1000,60000)).isTrue();
+        assertThat(db.queryForObject("select processed_at is not null from health_transition_events where delivery_id=?",Boolean.class,externalDelivery)).isTrue();
+        assertThat(db.queryForList("select distinct fingerprint from alerts",String.class)).hasSize(2);
+        assertThat(projection.reconcileOne()).isFalse();
     }
 }

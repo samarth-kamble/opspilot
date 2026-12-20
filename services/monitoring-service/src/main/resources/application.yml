@@ -19,6 +19,10 @@ spring:
     clean-disabled: true
 
 monitoring:
+  webhooks:
+    rate-per-minute: ${MONITORING_WEBHOOK_RATE_PER_MINUTE:100}
+    max-conditions: ${MONITORING_WEBHOOK_MAX_CONDITIONS:1000}
+    max-pending: ${MONITORING_WEBHOOK_MAX_PENDING:1000}
   alert:
     processor-enabled: ${MONITORING_ALERT_PROCESSOR_ENABLED:false}
     poll-ms: ${MONITORING_ALERT_PROCESSOR_POLL_INTERVAL_MS:1000}

@@ -68,7 +68,7 @@ class HealthCheckLeasesTests extends MonitoringPostgresTest {
 
     @BeforeEach
     void clearTestSchema() {
-        jdbc.execute("truncate alert_occurrences, alerts, health_transition_events, health_check_results, service_health_states, health_check_configs, services");
+        jdbc.execute("truncate webhook_deliveries, webhook_conditions, alert_integrations, alert_occurrences, alerts, health_transition_events, health_check_results, service_health_states, health_check_configs, services");
     }
 
     @Test

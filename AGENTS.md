@@ -1167,3 +1167,29 @@ contracts. Lock the service and reread the episode before changing acknowledgeme
 Only firing episodes accept changes; retirement preserves the original actor and time.
 See ADR 0021 for the simulator outage/recovery workflow and Postman collection
 under docs/postman. Gateway routing is deferred to OP-07.5.
+
+## External alert ingestion (OP-07.4)
+
+Monitoring V7 adds integration-scoped webhook credentials and durable receipts.
+Use the service lock for acceptance, rotation, disable and ordered projection.
+Keep producer sequences and delivery identities across retries and credential
+rotation. Health reconciliation applies only to health-check alerts. Enable
+MONITORING_ALERT_PROCESSOR_ENABLED for local projection. See ADR 0022 and the
+External Alert Ingestion Postman collection for direct port 8082 verification.
+
+## Alert Gateway integration (OP-07.5)
+
+Use Gateway port 8080 for the five alert contracts and six integration contracts.
+Only the exact webhook delivery POST accepts integration bearer credentials.
+See ADR 0023 for edge limits, verification configuration and the future durable
+incident integration boundary. Use port 8082 only for private diagnostics.
+
+OP-07.5 passed local verification on 2026-12-20. Final module results were
+29 Gateway, 140 Identity and 95 Monitoring tests, including both packaged
+simulator tests, with zero failures, errors or skips. Disposable live services
+on Gateway port 8080 verified webhook acceptance, deduplication, ordering,
+rotation, retirement, VIEWER restrictions, tenant isolation and socket-peer rate
+limiting. The simulator produced an HTTP outage and recovery, with evidence
+and acknowledgement preserved. The live workflow checked 60 HTTP statuses
+including bounded polls. Deployment HTTPS/private networking and hosted CI
+remain unverified. OP-07 is ready for the OP-08 persistence checkpoint.

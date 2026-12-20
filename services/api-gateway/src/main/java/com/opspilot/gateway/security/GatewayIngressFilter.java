@@ -44,6 +44,13 @@ public class GatewayIngressFilter implements WebFilter {
             try{method=HttpMethod.valueOf(headers.getFirst(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD));}catch(IllegalArgumentException invalid){throw new GatewayFailure(403,"Preflight is not allowed.");}
         }
         var route=routes.find(method,req.getPath().value()).orElseThrow(()->new GatewayFailure(403,"Endpoint is not allowed."));
+        if (!preflight && method==HttpMethod.POST && route.target()==GatewayRoutes.Target.MONITORING
+                && (path.equals("/api/v1/alert-integrations") || path.endsWith("/rotate-token"))) {
+            original.getResponse().beforeCommit(() -> {
+                original.getResponse().getHeaders().setCacheControl(CacheControl.noStore());
+                return Mono.empty();
+            });
+        }
         List<String> origins=headers.getOrEmpty(HttpHeaders.ORIGIN);
         if(origins.size()>1||(!origins.isEmpty()&&!properties.allowedOrigins().contains(origins.getFirst())))throw new GatewayFailure(403,"Origin is not allowed.");
         if(preflight){
@@ -58,7 +65,9 @@ public class GatewayIngressFilter implements WebFilter {
                     ||!MediaType.APPLICATION_JSON.isCompatibleWith(headers.getContentType()))throw new GatewayFailure(403,"Cookie request protection failed.");
         }
         if(!cookie&&headers.getOrEmpty(HttpHeaders.AUTHORIZATION).size()>1)throw new GatewayFailure(400,"Ambiguous authorization header.");
-        if(headers.getContentLength()>properties.bodyBytes())throw new GatewayFailure(413,"Request body exceeds the configured limit.");
+        boolean webhook=route.access()==GatewayRoutes.Access.WEBHOOK;
+        int bodyLimit=webhook?Math.min(properties.webhookBodyBytes(),properties.bodyBytes()):properties.bodyBytes();
+        if(headers.getContentLength()>bodyLimit)throw new GatewayFailure(413,"Request body exceeds the configured limit.");
         var clean=req.mutate().headers(h->{
             for(String name:new ArrayList<>(h.headerNames()))if(spoofable(name))h.remove(name);
             if(cookie)h.remove(HttpHeaders.AUTHORIZATION);
@@ -67,16 +76,33 @@ public class GatewayIngressFilter implements WebFilter {
         var exchange=original.mutate().request(clean).build();
         Mono<Void> limit=Mono.empty();String ip=clientIp(exchange);
         if(!preflight&&route.access()!=GatewayRoutes.Access.HEALTH&&route.access()!=GatewayRoutes.Access.PROTECTED){
-            if(route.oauthInitiation())limit=limiter.check("oauth",ip,properties.oauthLimit());
+            if(webhook) {
+                limit=limiter.check("webhook-global","all",properties.webhookGlobalLimit())
+                        .then(limiter.check("webhook-client",ip,properties.webhookClientLimit()))
+                        .then(Mono.fromRunnable(() -> validateWebhook(headers)));
+            } else if(route.oauthInitiation())limit=limiter.check("oauth",ip,properties.oauthLimit());
             else if(req.getPath().value().equals("/.well-known/jwks.json"))limit=limiter.check("jwks",ip,properties.jwksLimit());
             else limit=limiter.check("public",ip,properties.publicLimit());
         }
-        return limit.then(DataBufferUtils.join(clean.getBody(),properties.bodyBytes()).map(buffer->{
+        return limit.then(DataBufferUtils.join(clean.getBody(),bodyLimit).map(buffer->{
             byte[] bytes=new byte[buffer.readableByteCount()];buffer.read(bytes);DataBufferUtils.release(buffer);return bytes;
         }).defaultIfEmpty(new byte[0]).onErrorMap(DataBufferLimitException.class,e->new GatewayFailure(413,"Request body exceeds the configured limit.")))
                 .flatMap(bytes->{ServerHttpRequest decorated=new ServerHttpRequestDecorator(clean){
                     @Override public Flux<DataBuffer> getBody(){return bytes.length==0?Flux.empty():Flux.defer(()->Flux.just(exchange.getResponse().bufferFactory().wrap(bytes)));}
                 };return chain.filter(exchange.mutate().request(decorated).build());});
+    }
+    private static void validateWebhook(HttpHeaders headers) {
+        String authorization=headers.getFirst(HttpHeaders.AUTHORIZATION);
+        if(authorization==null || !authorization.matches("(?i:Bearer) [A-Za-z0-9_-]{43}"))
+            throw new GatewayFailure(401,"A webhook credential is required.");
+        if(headers.containsHeader(HttpHeaders.CONTENT_ENCODING) || headers.getOrEmpty(HttpHeaders.CONTENT_TYPE).size()!=1)
+            throw new GatewayFailure(415,"Send unencoded application/json.");
+        try {
+            if(!MediaType.APPLICATION_JSON.equalsTypeAndSubtype(headers.getContentType()))
+                throw new GatewayFailure(415,"Send unencoded application/json.");
+        } catch(InvalidMediaTypeException invalid) {
+            throw new GatewayFailure(415,"Send unencoded application/json.");
+        }
     }
     public static String clientIp(ServerWebExchange exchange){var address=exchange.getRequest().getRemoteAddress();return address==null||address.getAddress()==null?"unknown":address.getAddress().getHostAddress();}
     private boolean spoofable(String name){String n=name.toLowerCase(Locale.ROOT);return n.equals("forwarded")||n.startsWith("x-forwarded-")||n.equals("x-real-ip")

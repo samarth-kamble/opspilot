@@ -61,6 +61,9 @@ class MonitoringApiTests extends MonitoringPostgresTest {
 
     @DynamicPropertySource
     static void identityProperties(DynamicPropertyRegistry properties) {
+        useIsolatedSchema(properties,"monitoring_api");
+        properties.add("monitoring.webhooks.max-pending",()->2);
+        properties.add("monitoring.webhooks.max-conditions",()->2);
         properties.add("monitoring.identity.base-url", () -> "http://127.0.0.1:" + IDENTITY.getAddress().getPort());
         properties.add("monitoring.identity.issuer", () -> ISSUER);
         properties.add("monitoring.identity.audience", () -> AUDIENCE);
@@ -278,6 +281,149 @@ class MonitoringApiTests extends MonitoringPostgresTest {
     }
 
     private static final String ALERTS = "/api/v1/alerts";
+
+    private static final String INTEGRATIONS="/api/v1/alert-integrations";
+    @Autowired private com.opspilot.monitoring.alert.processing.AlertProjection projection;
+
+    private record Machine(UUID id,String token) {
+        String path() { return INTEGRATIONS+"/"+id; }
+        @Override public String toString() { return "Machine[redacted]"; }
+    }
+
+    private Machine integration(String owner,String service) throws Exception {
+        var reply=request("POST",INTEGRATIONS,owner,Map.of("name","Application","type","GENERIC_WEBHOOK","serviceId",serviceId(service)));
+        assertThat(reply.statusCode()).isEqualTo(201);
+        var json=body(reply);
+        return new Machine(UUID.fromString(json.get("integration").get("id").asString()),json.get("token").asString());
+    }
+
+    private Map<String,Object> webhook(String id,long sequence,String status) {
+        return new java.util.HashMap<>(Map.of("eventId",id,"conditionKey","cpu","sequence",sequence,"status",status,
+                "severity","HIGH","title","CPU threshold","occurredAt","2026-01-01T00:00:00Z"));
+    }
+
+    private HttpResponse<String> deliver(Machine machine,Map<String,Object> payload) throws Exception {
+        return request("POST",machine.path()+"/events",machine.token,payload);
+    }
+
+    private void drain() {
+        for (int i=0; i<200; i++) if (!projection.processOne(1000,60000)) return;
+        throw new AssertionError("Pending stream did not drain");
+    }
+
+    @Test
+    void integrationCredentialsAreOneTimeScopedRotatableAndRevocable() throws Exception {
+        var owner=token("OWNER");
+        var service=create(owner,"hooks");
+        var machine=integration(owner,service);
+        byte[] hash=jdbc.queryForObject("select credential_hash from alert_integrations where id=?",byte[].class,machine.id);
+        assertThat(java.security.MessageDigest.isEqual(hash,java.security.MessageDigest.getInstance("SHA-256")
+                .digest(machine.token.getBytes(StandardCharsets.US_ASCII)))).isTrue();
+        var input=Map.of("serviceId",serviceId(service),"name","App","type","GENERIC_WEBHOOK");
+        for (String role:List.of("OWNER","ADMIN","ENGINEER","VIEWER")) {
+            String jwt=token(role);
+            var safe=request("GET",machine.path(),jwt,null);
+            assertThat(safe.statusCode()).isEqualTo(200);
+            assertThat(body(safe).has("token") || body(safe).has("credentialHash")).isFalse();
+            assertThat(body(request("GET",INTEGRATIONS,jwt,null)).get("items").size()).isOne();
+            if(role.equals("ENGINEER") || role.equals("VIEWER")) {
+                assertThat(request("POST",INTEGRATIONS,jwt,input).statusCode()).isEqualTo(403);
+                assertThat(request("POST",machine.path()+"/rotate-token",jwt,null).statusCode()).isEqualTo(403);
+                assertThat(request("DELETE",machine.path(),jwt,null).statusCode()).isEqualTo(403);
+            }
+        }
+        String foreign=sign(KEY,ISSUER,AUDIENCE,UUID.randomUUID(),"OWNER",false);
+        assertThat(request("POST",INTEGRATIONS,foreign,input).statusCode()).isEqualTo(404);
+        assertThat(request("GET",machine.path(),foreign,null).statusCode()).isEqualTo(404);
+        assertThat(request("GET",SERVICES,machine.token,null).statusCode()).isEqualTo(401);
+        var payload=webhook("one",1,"FIRING");
+        for(String invalid:List.of(owner,"wrong"))
+            assertThat(request("POST",machine.path()+"/events",invalid,payload).statusCode()).isEqualTo(401);
+        assertThat(request("POST",machine.path()+"/events",null,payload).statusCode()).isEqualTo(401);
+        var rotation=request("POST",machine.path()+"/rotate-token",token("ADMIN"),null);
+        assertThat(rotation.statusCode()).isEqualTo(200);
+        var replacement=new Machine(machine.id,body(rotation).get("token").asString());
+        assertThat(deliver(machine,payload).statusCode()).isEqualTo(401);
+        assertThat(deliver(replacement,payload).statusCode()).isEqualTo(202);
+        assertThat(request("DELETE",machine.path(),owner,null).statusCode()).isEqualTo(204);
+        assertThat(deliver(replacement,payload).statusCode()).isEqualTo(401);
+        drain();
+        assertThat(jdbc.queryForList("select resolution_reason from alerts where integration_id=?",String.class,machine.id))
+                .containsExactly("INTEGRATION_DISABLED");
+    }
+
+    @Test
+    void normalizedRetryAndMonotonicSequencesPreserveExternalEpisodes() throws Exception {
+        var owner=token("OWNER");
+        var service=create(owner,"external-episodes");
+        var m=integration(owner,service);
+        assertThat(deliver(m,webhook("early-resolution",2,"RESOLVED")).statusCode()).isEqualTo(202);
+        assertThat(body(deliver(m,webhook("late",1,"FIRING"))).get("disposition").asString()).isEqualTo("STALE");
+        drain();
+        assertThat(jdbc.queryForList("select id from alerts where integration_id=?",UUID.class,m.id)).isEmpty();
+        var opening=webhook("opening",3,"FIRING");
+        var accepted=body(deliver(m,opening));
+        opening.put("title"," CPU threshold ");
+        var duplicate=body(deliver(m,opening));
+        assertThat(duplicate.get("deliveryId")).isEqualTo(accepted.get("deliveryId"));
+        assertThat(duplicate.get("disposition").asString()).isEqualTo("DUPLICATE");
+        assertThat(deliver(m,webhook("conflict",3,"FIRING")).statusCode()).isEqualTo(409);
+        opening.put("description","different");
+        assertThat(deliver(m,opening).statusCode()).isEqualTo(409);
+        drain();
+        UUID id=jdbc.queryForObject("select id from alerts where integration_id=?",UUID.class,m.id);
+        assertThat(request("POST",ALERTS+"/"+id+"/acknowledge",owner,null).statusCode()).isEqualTo(200);
+        var update=webhook("still-firing",5,"FIRING");
+        update.put("severity","LOW");
+        assertThat(deliver(m,update).statusCode()).isEqualTo(202);
+        request("POST",service+"/pause",owner,null);
+        drain();
+        var alert=body(request("GET",ALERTS+"/"+id,owner,null));
+        assertThat(alert.get("occurrenceCount").asLong()).isEqualTo(2);
+        assertThat(alert.get("acknowledged").asBoolean()).isTrue();
+        assertThat(alert.get("status").asString()).isEqualTo("FIRING");
+        assertThat(alert.get("severity").asString()).isEqualTo("LOW");
+        assertThat(deliver(m,webhook("resolved",6,"RESOLVED")).statusCode()).isEqualTo(202);
+        assertThat(deliver(m,webhook("new",7,"FIRING")).statusCode()).isEqualTo(202);
+        drain();
+        assertThat(body(request("GET",ALERTS+"/"+id,owner,null)).get("resolutionReason").asString()).isEqualTo("EXTERNAL_RESOLVED");
+        assertThat(jdbc.queryForObject("select acknowledged_at is null from alerts where integration_id=? and status='FIRING'",Boolean.class,m.id)).isTrue();
+        request("DELETE",service,owner,null);
+        assertThat(deliver(m,webhook("after",8,"FIRING")).statusCode()).isEqualTo(401);
+        drain();
+        assertThat(jdbc.queryForList("select resolution_reason from alerts where integration_id=? order by first_seen_at",String.class,m.id))
+                .containsExactly("EXTERNAL_RESOLVED","SERVICE_DEACTIVATED");
+    }
+
+    @Test
+    void validatesWebhookInputAndBoundsAuthenticatedTraffic() throws Exception {
+        var owner=token("OWNER");
+        var m=integration(owner,create(owner,"webhook-limits"));
+        var bad=webhook("one",1,"FIRING");
+        bad.put("organizationId",tenant.toString());
+        assertThat(deliver(m,bad).statusCode()).isEqualTo(400);
+        bad.remove("organizationId");
+        bad.put("sequence",0);
+        assertThat(deliver(m,bad).statusCode()).isEqualTo(400);
+        bad.put("description","x".repeat(17000));
+        assertThat(deliver(m,bad).statusCode()).isEqualTo(413);
+        var valid=webhook("one",1,"FIRING");
+        assertThat(deliver(m,valid).statusCode()).isEqualTo(202);
+        assertThat(deliver(m,webhook("two",2,"FIRING")).statusCode()).isEqualTo(202);
+        assertThat(deliver(m,valid).statusCode()).isEqualTo(202);
+        var limited=deliver(m,webhook("three",3,"FIRING"));
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+        drain();
+        var second=webhook("other",1,"FIRING");
+        second.put("conditionKey","disk");
+        assertThat(deliver(m,second).statusCode()).isEqualTo(202);
+        second.put("conditionKey","network");
+        second.put("eventId","last");
+        assertThat(deliver(m,second).statusCode()).isEqualTo(429);
+        jdbc.update("update alert_integrations set rate_count=100,rate_window=date_trunc('minute',now()) where id=?",m.id);
+        assertThat(deliver(m,valid).statusCode()).isEqualTo(429);
+    }
 
     private UUID insertAlert(UUID service) {
         UUID id = UUID.randomUUID();

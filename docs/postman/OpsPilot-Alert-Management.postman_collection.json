@@ -2,12 +2,12 @@
   "info": {
     "name": "OpsPilot Alert Management",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Direct Monitoring on port 8082. Supply an active workspace token, a firing alert ID and a resolved alert ID from the simulator workflow in ADR 0021. Viewer and foreign tokens must belong to their stated scopes."
+    "description": "Supply an active workspace token, a firing alert ID and a resolved alert ID from the simulator workflow in ADR 0021. Viewer and foreign tokens must belong to their stated scopes. Use Gateway port 8080. Override baseUrl with http://localhost:8082 only for private Monitoring diagnostics."
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:8082",
+      "value": "http://localhost:8080",
       "type": "string"
     },
     {

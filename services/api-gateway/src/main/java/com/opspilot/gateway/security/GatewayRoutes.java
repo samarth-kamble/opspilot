@@ -9,7 +9,7 @@ import org.springframework.web.util.pattern.*;
 /** Explicit public contract allowlist, independent of the upstream's internal APIs. */
 @Component
 public class GatewayRoutes {
-    public enum Access { PUBLIC, COOKIE, PROTECTED, HEALTH }
+    public enum Access { PUBLIC, COOKIE, PROTECTED, WEBHOOK, HEALTH }
     public enum Target { IDENTITY, MONITORING, LOCAL }
     public record Route(HttpMethod method, PathPattern path, Access access, boolean oauthInitiation, Target target) {}
     private final List<Route> routes=new ArrayList<>();
@@ -44,6 +44,20 @@ public class GatewayRoutes {
         for (String action : List.of("pause", "resume")) monitoring("POST", service + "/" + action);
         monitoring("GET", service + "/health");
         monitoring("GET", service + "/health/history");
+        String uuid = "/{id:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}";
+        String alerts = "/api/v1/alerts";
+        monitoring("GET", alerts);
+        monitoring("GET", alerts + uuid);
+        monitoring("GET", alerts + uuid + "/occurrences");
+        monitoring("POST", alerts + uuid + "/acknowledge");
+        monitoring("POST", alerts + uuid + "/unacknowledge");
+        String integrations = "/api/v1/alert-integrations";
+        monitoring("POST", integrations);
+        monitoring("GET", integrations);
+        monitoring("GET", integrations + uuid);
+        monitoring("DELETE", integrations + uuid);
+        monitoring("POST", integrations + uuid + "/rotate-token");
+        add("POST", integrations + uuid + "/events", Access.WEBHOOK, false, Target.MONITORING);
     }
     private void add(String method, String path, Access access, boolean oauth) {
         add(method, path, access, oauth, access == Access.HEALTH ? Target.LOCAL : Target.IDENTITY);
@@ -56,7 +70,8 @@ public class GatewayRoutes {
     }
     public Optional<Route> find(HttpMethod method, String path) {
         var parsed = PathContainer.parsePath(path);
-        return routes.stream().filter(route -> route.method().equals(method) && route.path().matches(parsed)).findFirst();
+        return routes.stream().filter(route -> route.method().equals(method) && route.path().matches(parsed)
+                && !(route.path().getPatternString().startsWith("/api/v1/alert") && path.contains("%"))).findFirst();
     }
     public List<Route> all(){return List.copyOf(routes);}
 }

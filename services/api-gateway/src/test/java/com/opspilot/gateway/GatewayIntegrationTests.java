@@ -138,6 +138,10 @@ class GatewayIntegrationTests extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(503);
         assertThat(response.headers().firstValue("Retry-After")).contains("5");
         assertThat(REQUESTS.get()).isZero();
+        var webhook = request("POST", "/api/v1/alert-integrations/"+UUID.randomUUID()+"/events", "{}",
+                "Authorization", "Bearer "+"a".repeat(43), "Content-Type", "application/json");
+        assertThat(webhook.statusCode()).isEqualTo(503);
+        assertThat(MONITORING_REQUESTS.get()).isZero();
     }
     @Test void downstreamErrorsAndRetryAfterAreNotRewritten() throws Exception {
         var response = request("POST", "/api/v1/auth/forgot-password", "{}");
@@ -188,7 +192,68 @@ class GatewayIntegrationTests extends GatewayTestSupport {
         assertThat(VALIDATIONS.get()).isEqualTo(11);
         assertThat(REQUESTS.get()).isZero();
         assertThat(new GatewayRoutes().all()).filteredOn(route -> route.target() == GatewayRoutes.Target.MONITORING)
-                .hasSize(11);
+                .hasSize(22);
+    }
+
+    @Test void alertContractsReachMonitoringWithTheirOwnAuthentication() throws Exception {
+        String alerts="/api/v1/alerts", integrations="/api/v1/alert-integrations";
+        String id="/"+java.util.UUID.randomUUID();
+        for(String contract : java.util.List.of("GET "+alerts+"?size=2","GET "+alerts+id,
+                "GET "+alerts+id+"/occurrences","POST "+alerts+id+"/acknowledge","POST "+alerts+id+"/unacknowledge",
+                "POST "+integrations,"GET "+integrations,"GET "+integrations+id,"POST "+integrations+id+"/rotate-token",
+                "DELETE "+integrations+id)) {
+            String[] parts=contract.split(" ");
+            var reply=request(parts[0],parts[1],null,"Authorization","Bearer "+tenantToken());
+            assertThat(reply.statusCode()).isBetween(200,299);
+            if (parts[0].equals("POST") && parts[1].startsWith(integrations))
+                assertThat(reply.headers().firstValue("Cache-Control")).contains("no-store");
+            assertThat(monitoringRequest.method()).isEqualTo(parts[0]);
+            assertThat(monitoringRequest.path()).isEqualTo(java.net.URI.create(parts[1]).getPath());
+        }
+        String path=integrations+id+"/events", credential="Bearer "+"A".repeat(43);
+        var reply=request("POST",path,"{}","Authorization",credential,"Content-Type","application/json","X-User-Id","untrusted");
+        assertThat(reply.statusCode()).isEqualTo(200);
+        assertThat(monitoringRequest.body()).isEqualTo("{}");
+        assertThat(monitoringRequest.headers().get("Authorization")).containsExactly(credential);
+        assertThat(monitoringRequest.headers()).doesNotContainKey("X-User-Id");
+        assertThat(VALIDATIONS.get()).isEqualTo(10);
+        assertThat(request("POST",path,"{}","Authorization","Bearer "+tenantToken()).statusCode()).isEqualTo(401);
+        assertThat(request("GET",alerts,null,"Authorization",credential).statusCode()).isEqualTo(401);
+        assertThat(request("POST",path+"/extra","{}").statusCode()).isEqualTo(403);
+        assertThat(request("POST",path,"{}","Authorization",credential,"Content-Type","text/plain").statusCode()).isEqualTo(415);
+    }
+
+    @Test void webhookQuotasReturnRetryAfterBeforeForwarding() throws Exception {
+        String path="/api/v1/alert-integrations/"+UUID.randomUUID()+"/events";
+        for(String bucket:List.of("webhook-global","webhook-client")) {
+            String identity=bucket.equals("webhook-global")?"all":"127.0.0.1";
+            String digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            String key="opspilot:gateway:"+bucket+":"+digest;
+            redis.opsForValue().set(key,"99999",java.time.Duration.ofSeconds(60)).block();
+            var denied=request("POST",path,"{}","Authorization","Bearer "+"b".repeat(43),"Content-Type","application/json",
+                    "X-Forwarded-For","192.0.2.10");
+            assertThat(denied.statusCode()).isEqualTo(429);
+            assertThat(denied.headers().firstValue("Retry-After")).isPresent();
+            redis.delete(key).block();
+        }
+        assertThat(MONITORING_REQUESTS.get()).isZero();
+    }
+
+    @Test void webhookChecksStreamingBodyAndCanonicalPathBeforeForwarding() throws Exception {
+        String path="/api/v1/alert-integrations/"+UUID.randomUUID()+"/events";
+        String token="Bearer "+"a".repeat(43);
+        var oversized=java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:"+port+path))
+                .header("Authorization",token).header("Content-Type","application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofInputStream(() ->
+                        new java.io.ByteArrayInputStream(new byte[properties.bodyBytes()+1]))).build();
+        assertThat(client.send(oversized,java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
+        assertThat(request("POST",path,"{}","Authorization",token,"Content-Encoding","gzip","Content-Type","application/json").statusCode()).isEqualTo(415);
+        assertThat(request("POST",path.replace("/events","/%65vents"),"{}").statusCode()).isEqualTo(403);
+        assertThat(request("GET",path,null).statusCode()).isEqualTo(403);
+        assertThat(request("POST",path,"{}").statusCode()).isEqualTo(401);
+        assertThat(MONITORING_REQUESTS.get()).isZero();
+        assertThat(VALIDATIONS.get()).isZero();
     }
 
     @Test void requiresAValidBearerLiveSessionAndSelectedWorkspaceForMonitoring() throws Exception {

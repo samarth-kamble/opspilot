@@ -1,0 +1,492 @@
+{
+  "info": {
+    "name": "OpsPilot External Alert Ingestion",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": " Use Gateway port 8080. Override baseUrl with http://localhost:8082 only for private Monitoring diagnostics."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "serviceId",
+      "value": ""
+    },
+    {
+      "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "integrationId",
+      "value": ""
+    },
+    {
+      "key": "integrationToken",
+      "value": ""
+    },
+    {
+      "key": "oldToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Create integration",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"serviceId\": \"{{serviceId}}\",\n  \"name\": \"Local verification\",\n  \"type\": \"GENERIC_WEBHOOK\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code < 300) {",
+              "  const issued = pm.response.json();",
+              "  pm.variables.set(\"integrationId\", issued.integration.id);",
+              "  pm.variables.set(\"integrationToken\", issued.token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List integrations",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/alert-integrations?page=0&size=20",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read safe metadata",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Credential omitted\", () => pm.expect(pm.response.json()).not.to.have.property(\"token\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Open episode",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-1\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 1,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "pm.test(\"Disposition\", () => pm.expect(pm.response.json().disposition).to.equal(\"ACCEPTED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retry identical event",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-1\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 1,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "pm.test(\"Disposition\", () => pm.expect(pm.response.json().disposition).to.equal(\"DUPLICATE\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conflicting event ID",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-1\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 1,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Changed content\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resolve episode",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"resolved-3\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 3,\n  \"status\": \"RESOLVED\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "pm.test(\"Disposition\", () => pm.expect(pm.response.json().disposition).to.equal(\"ACCEPTED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ignore delayed firing",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"late-2\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 2,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "pm.test(\"Disposition\", () => pm.expect(pm.response.json().disposition).to.equal(\"STALE\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Open subsequent episode",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-4\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 4,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "pm.test(\"Disposition\", () => pm.expect(pm.response.json().disposition).to.equal(\"ACCEPTED\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject workspace JWT at machine endpoint",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-1\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 1,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject machine credential at management endpoint",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rotate token",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/rotate-token",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.variables.set(\"oldToken\", pm.variables.get(\"integrationToken\"));",
+              "if (pm.response.code < 300) {",
+              "  const issued = pm.response.json();",
+              "  pm.variables.set(\"integrationId\", issued.integration.id);",
+              "  pm.variables.set(\"integrationToken\", issued.token);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject old credential",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{oldToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-1\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 1,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Disable integration",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{userToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject disabled integration",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/alert-integrations/{{integrationId}}/events",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{integrationToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventId\": \"firing-1\",\n  \"conditionKey\": \"availability\",\n  \"sequence\": 1,\n  \"status\": \"FIRING\",\n  \"severity\": \"HIGH\",\n  \"title\": \"Producer condition\",\n  \"occurredAt\": \"2026-01-01T00:00:00Z\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

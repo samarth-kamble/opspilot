@@ -43,6 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(IdentityAuthorizationProperties.class)
 class MonitoringSecurityConfiguration {
+    private static final String INTEGRATIONS = "/api/v1/alert-integrations";
     private static final String ALERTS = "/api/v1/alerts";
     private static final String SERVICES = "/api/v1/services";
     private static final String[] HEALTH = {"/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"};
@@ -141,6 +142,9 @@ class MonitoringSecurityConfiguration {
                 .addFilterAfter(new LiveSessionFilter(identity, properties, json), BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, HEALTH).permitAll()
+                        .requestMatchers(HttpMethod.GET, INTEGRATIONS, INTEGRATIONS + "/*").hasAnyAuthority("OWNER","ADMIN","ENGINEER","VIEWER")
+                        .requestMatchers(HttpMethod.POST, INTEGRATIONS, INTEGRATIONS + "/*/rotate-token").hasAnyAuthority("OWNER","ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, INTEGRATIONS + "/*").hasAnyAuthority("OWNER","ADMIN")
                         .requestMatchers(HttpMethod.GET, ALERTS, ALERTS + "/*", ALERTS + "/*/occurrences")
                                 .hasAnyAuthority("OWNER", "ADMIN", "ENGINEER", "VIEWER")
                         .requestMatchers(HttpMethod.POST, ALERTS + "/*/acknowledge", ALERTS + "/*/unacknowledge")

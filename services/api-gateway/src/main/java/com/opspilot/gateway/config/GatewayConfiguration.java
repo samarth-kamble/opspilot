@@ -129,9 +129,9 @@ public class GatewayConfiguration {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(a -> a.matchers(permitted).permitAll().anyExchange().authenticated())
                 .oauth2ResourceServer(o -> o.bearerTokenConverter(exchange -> {
-                    boolean cookie = routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
-                            .map(r -> r.access() == GatewayRoutes.Access.COOKIE).orElse(false);
-                    return cookie ? Mono.empty() : bearer.convert(exchange);
+                    boolean skipUserBearer = routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
+                            .map(r -> r.access() == GatewayRoutes.Access.COOKIE || r.access() == GatewayRoutes.Access.WEBHOOK).orElse(false);
+                    return skipUserBearer ? Mono.empty() : bearer.convert(exchange);
                 }).jwt(j -> {}).authenticationEntryPoint((exchange, failure) -> {
                     boolean unavailable = false;
                     for (Throwable cause = failure; cause != null; cause = cause.getCause())
