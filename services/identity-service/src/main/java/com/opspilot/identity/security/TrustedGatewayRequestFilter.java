@@ -25,12 +25,14 @@ public class TrustedGatewayRequestFilter extends OncePerRequestFilter {
         var values = Collections.list(request.getHeaders("X-OpsPilot-Service-Credential"));
         boolean internal = request.getServletPath().startsWith("/internal/");
         if (values.isEmpty() && !internal) { chain.doFilter(request, response); return; }
-        boolean monitoringValidation = "POST".equals(request.getMethod())
-                && "/internal/v1/identity/sessions/validate".equals(request.getServletPath())
-                && matches(properties.monitoringToken(), values);
-        if (monitoringValidation) {
+        boolean session = "/internal/v1/identity/sessions/validate".equals(request.getServletPath());
+        boolean assignee = "/internal/v1/identity/incident-assignees/validate".equals(request.getServletPath());
+        boolean incident = matches(properties.incidentToken(), values);
+        if (assignee && !incident) { reject(response, 403); return; }
+        if ("POST".equals(request.getMethod()) && ((session && matches(properties.monitoringToken(), values))
+                || (incident && (session || assignee)))) {
             if (!local && !request.isSecure()) { reject(response, 403); return; }
-            // Monitoring may validate a session but may never assert a client IP.
+            // Domain services cannot assert client IP metadata.
             chain.doFilter(request, response);
             return;
         }

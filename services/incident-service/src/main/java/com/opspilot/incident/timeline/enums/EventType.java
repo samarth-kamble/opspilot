@@ -2,6 +2,7 @@ package com.opspilot.incident.timeline.enums;
 
 public enum EventType {
     INCIDENT_CREATED,
+    INCIDENT_UPDATED,
     STATUS_CHANGED,
     SEVERITY_CHANGED,
     ASSIGNED,

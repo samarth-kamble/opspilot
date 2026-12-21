@@ -36,7 +36,7 @@ public class SecurityConfig {
                 return http
                                 // Cookie operations use mandatory Origin + non-simple-header checks
                                 // below. Session administration authenticates only via Bearer headers.
-                                .csrf(csrf -> csrf.ignoringRequestMatchers("/internal/v1/identity/sessions/validate", "/api/v1/auth/register",
+                                .csrf(csrf -> csrf.ignoringRequestMatchers("/internal/v1/identity/sessions/validate", "/internal/v1/identity/incident-assignees/validate", "/api/v1/auth/register",
                                                 "/api/v1/auth/login",
                                                 "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",
                                                 "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password", "/api/v1/auth/oauth/**",
@@ -57,7 +57,7 @@ public class SecurityConfig {
                                 .httpBasic(AbstractHttpConfigurer::disable)
                                 .logout(AbstractHttpConfigurer::disable)
                                 .authorizeHttpRequests(auth -> auth
-                                                .requestMatchers(HttpMethod.POST, "/internal/v1/identity/sessions/validate").authenticated()
+                                                .requestMatchers(HttpMethod.POST, "/internal/v1/identity/sessions/validate", "/internal/v1/identity/incident-assignees/validate").authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/register",
                                                                 "/api/v1/auth/login",
                                                                 "/api/v1/auth/verify-email", "/api/v1/auth/resend-verification",

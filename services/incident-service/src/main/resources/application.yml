@@ -1,4 +1,9 @@
 spring:
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+    mapper:
+      allow-coercion-of-scalars: false
   application:
     name: incident-service
   datasource:
@@ -31,3 +36,10 @@ management:
       show-details: never
       probes:
         enabled: true
+
+incident:
+  identity:
+    base-url: ${INCIDENT_IDENTITY_URL:http://localhost:8081}
+    issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}
+    audience: ${IDENTITY_JWT_AUDIENCE:opspilot-api}
+    service-token: ${IDENTITY_INCIDENT_SERVICE_TOKEN:}

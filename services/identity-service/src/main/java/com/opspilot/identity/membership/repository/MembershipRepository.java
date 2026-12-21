@@ -13,6 +13,13 @@ import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface MembershipRepository extends JpaRepository<Membership, UUID> {
+    @Query("""
+            select count(m) > 0 from Membership m, User u
+            where m.userId = u.id and m.organizationId = :org and u.id = :userId
+            and u.active = true and m.role in (OWNER, ADMIN, ENGINEER)
+            """)
+    boolean eligibleAssignee(@Param("org") UUID org, @Param("userId") UUID userId);
+
     Optional<Membership> findByUserIdAndOrganizationId(UUID userId, UUID organizationId);
     List<Membership> findAllByUserId(UUID userId);
     Optional<Membership> findByIdAndOrganizationId(UUID id, UUID organizationId);

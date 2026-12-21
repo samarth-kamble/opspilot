@@ -23,9 +23,11 @@ public class TimelineEntryRepository {
     }
 
     public List<TimelineEntry> list(UUID organizationId, UUID incidentId, int offset, int limit) {
-        if (offset < 0 || limit < 1 || limit > 100) {
-            throw new IllegalArgumentException("Expected nonnegative offset and limit between 1 and 100");
-        }
+        return page(organizationId, incidentId, offset, limit, false);
+    }
+
+    public List<TimelineEntry> page(UUID organizationId, UUID incidentId, int offset, int limit, boolean lookAhead) {
+        if (offset < 0 || limit < 1 || limit > 100) throw new IllegalArgumentException("Invalid page");
         return database.createQuery("""
                 select e from TimelineEntry e
                 where e.organizationId = :organization and e.incidentId = :incident
@@ -34,7 +36,7 @@ public class TimelineEntryRepository {
                 .setParameter("organization", organizationId)
                 .setParameter("incident", incidentId)
                 .setFirstResult(offset)
-                .setMaxResults(limit)
+                .setMaxResults(lookAhead ? limit + 1 : limit)
                 .getResultList();
     }
 }

@@ -58,4 +58,26 @@ public class IncidentRepository {
                 .setParameter("organization", organizationId)
                 .setParameter("id", id);
     }
+
+    public List<Incident> search(UUID organizationId, IncidentFilter filter, int offset, int size) {
+        if (offset < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Invalid page");
+        var cb = database.getCriteriaBuilder();
+        var query = cb.createQuery(Incident.class);
+        var row = query.from(Incident.class);
+        var where = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+        where.add(cb.equal(row.get("organizationId"), organizationId));
+        if (filter.status() != null) where.add(cb.equal(row.get("status"), filter.status()));
+        if (filter.severity() != null) where.add(cb.equal(row.get("severity"), filter.severity()));
+        if (filter.source() != null) where.add(cb.equal(row.get("source"), filter.source()));
+        if (filter.assignedTo() != null) where.add(cb.equal(row.get("assignedTo"), filter.assignedTo()));
+        if (filter.openedFrom() != null) where.add(cb.greaterThanOrEqualTo(row.get("openedAt"), filter.openedFrom()));
+        if (filter.openedTo() != null) where.add(cb.lessThan(row.get("openedAt"), filter.openedTo()));
+        if (filter.search() != null) {
+            var term = cb.lower(cb.literal(filter.search().strip()));
+            where.add(cb.or(cb.gt(cb.locate(cb.lower(row.get("title")), term), 0),
+                    cb.gt(cb.locate(cb.lower(row.get("description")), term), 0)));
+        }
+        query.where(where).orderBy(cb.desc(row.get("openedAt")), cb.desc(row.get("id")));
+        return database.createQuery(query).setFirstResult(offset).setMaxResults(size + 1).getResultList();
+    }
 }

@@ -16,10 +16,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GatewaySessionValidationIntegrationTests extends PostgresIntegrationTest {
     static final String SERVICE = "synthetic-gateway-test-credential-32-characters";
     static final String MONITORING = "synthetic-monitoring-test-credential-32-characters";
+    static final String INCIDENT = UUID.randomUUID().toString();
     static final String PATH = "/internal/v1/identity/sessions/validate";
     @DynamicPropertySource static void properties(DynamicPropertyRegistry p) {
         p.add("identity.gateway.service-token", () -> SERVICE);
         p.add("identity.gateway.monitoring-token", () -> MONITORING);
+        p.add("identity.gateway.incident-token", () -> INCIDENT);
     }
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
@@ -85,5 +87,33 @@ class GatewaySessionValidationIntegrationTests extends PostgresIntegrationTest {
                 "Authorization", bearer).statusCode()).isEqualTo(403);
         jdbc.update("UPDATE sessions SET revoked_at = now() WHERE user_id = ?", auth.user());
         assertThat(call(PATH, "{}", credential, MONITORING, "Authorization", bearer).statusCode()).isEqualTo(401);
+    }
+
+    @Test void incidentCredentialChecksOneActiveWorkspaceAssignee() throws Exception {
+        Auth auth = login();
+        String credential = "X-OpsPilot-Service-Credential";
+        String path = "/internal/v1/identity/incident-assignees/validate?userId=";
+        var created = call("/api/v1/organizations", json.writeValueAsString(Map.of(
+                "name", "Incident tenant", "slug", "incident-" + UUID.randomUUID())),
+                "Authorization", "Bearer " + auth.token());
+        String org = json.readTree(created.body()).get("id").asString();
+        var activated = call("/api/v1/organizations/" + org + "/activate", "{}", "Authorization", "Bearer " + auth.token());
+        String bearer = "Bearer " + json.readTree(activated.body()).get("accessToken").asString();
+        assertThat(call(PATH, "{}", credential, INCIDENT, "Authorization", bearer).statusCode()).isEqualTo(204);
+        for (String other : List.of(SERVICE, MONITORING)) {
+            assertThat(call(path + auth.user(), "{}", credential, other, "Authorization", bearer).statusCode()).isEqualTo(403);
+        }
+        assertThat(call(path + auth.user(), "{}", credential, INCIDENT).statusCode()).isEqualTo(401);
+        assertThat(call(path + auth.user(), "{}", credential, INCIDENT, "Authorization", bearer).statusCode()).isEqualTo(204);
+        Auth target = login();
+        String lookup = path + target.user();
+        assertThat(call(lookup, "{}", credential, INCIDENT, "Authorization", bearer).statusCode()).isEqualTo(422);
+        jdbc.update("insert into memberships(id,organization_id,user_id,role) values (?,?,?,'VIEWER')",
+                UUID.randomUUID(), UUID.fromString(org), target.user());
+        assertThat(call(lookup, "{}", credential, INCIDENT, "Authorization", bearer).statusCode()).isEqualTo(422);
+        jdbc.update("update memberships set role='ENGINEER' where user_id=?", target.user());
+        assertThat(call(lookup, "{}", credential, INCIDENT, "Authorization", bearer).statusCode()).isEqualTo(204);
+        jdbc.update("update users set is_active=false where id=?", target.user());
+        assertThat(call(lookup, "{}", credential, INCIDENT, "Authorization", bearer).statusCode()).isEqualTo(422);
     }
 }

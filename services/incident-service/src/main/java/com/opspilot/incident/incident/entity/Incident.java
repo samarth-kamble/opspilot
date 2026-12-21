@@ -157,4 +157,39 @@ public class Incident {
     public long getVersion() {
         return version;
     }
+
+    public void revise(String title, String description, String rootCause, Severity severity) {
+        this.title = title;
+        this.description = description;
+        this.rootCause = rootCause;
+        this.severity = severity;
+    }
+
+    public void assign(UUID userId) {
+        assignedTo = userId;
+    }
+
+    public boolean canAdvanceTo(Status next) {
+        return switch (status) {
+            case OPEN -> next == Status.INVESTIGATING || next == Status.MITIGATED || next == Status.RESOLVED;
+            case INVESTIGATING -> next == Status.MITIGATED || next == Status.RESOLVED;
+            case MITIGATED -> next == Status.RESOLVED;
+            case RESOLVED -> false;
+        };
+    }
+
+    public void advance(Status next, Instant now, String summary, String cause) {
+        if (!canAdvanceTo(next)) throw new IllegalStateException("Invalid transition");
+        switch (next) {
+            case INVESTIGATING -> investigatingAt = now;
+            case MITIGATED -> mitigatedAt = now;
+            case RESOLVED -> {
+                resolvedAt = now;
+                resolutionSummary = summary;
+                rootCause = cause;
+            }
+            case OPEN -> throw new IllegalStateException("Cannot reopen");
+        }
+        status = next;
+    }
 }

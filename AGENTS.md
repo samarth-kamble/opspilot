@@ -1199,5 +1199,15 @@ remain unverified.
 Incident Service on port 8083 owns opspilot_incident. See ADR 0024 for
 INCIDENT_DB_USER, INCIDENT_DB_PASSWORD, INCIDENT_DB_URL, provisioning and startup.
 Flyway owns V1 and Hibernate validates it. Scope reads and locks by organization.
-Commit future mutations and timeline appends together. One alert episode can
-link to one incident per tenant. Public APIs and event integration remain deferred.
+Commit mutations and timeline appends together. One alert episode can
+link to one incident per tenant. Event integration remains deferred.
+
+## Incident management (OP-08.2)
+
+Use the eight Incident contracts on port 8083 until OP-08.4. See ADR 0025
+and the Incident Management Postman collection. Set INCIDENT_IDENTITY_URL
+and share a distinct IDENTITY_INCIDENT_SERVICE_TOKEN only with Identity.
+All workspace roles read. VIEWER cannot write. Validate assignees before
+locking, then recheck the incident under lock. RESOLVED permits historical
+notes only. V2 adds INCIDENT_UPDATED. Local verification passed 22 Incident
+tests (including all 10 OP-08.1 checks) and 141 Identity tests.
