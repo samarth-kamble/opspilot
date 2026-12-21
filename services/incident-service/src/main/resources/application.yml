@@ -1,6 +1,22 @@
 spring:
   application:
     name: incident-service
+  datasource:
+    url: ${INCIDENT_DB_URL:jdbc:postgresql://localhost:5432/opspilot_incident}
+    username: ${INCIDENT_DB_USER}
+    password: ${INCIDENT_DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        logServerErrorDetail: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    clean-disabled: true
 
 server:
   port: 8083

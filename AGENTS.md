@@ -1192,4 +1192,12 @@ rotation, retirement, VIEWER restrictions, tenant isolation and socket-peer rate
 limiting. The simulator produced an HTTP outage and recovery, with evidence
 and acknowledgement preserved. The live workflow checked 60 HTTP statuses
 including bounded polls. Deployment HTTPS/private networking and hosted CI
-remain unverified. OP-07 is ready for the OP-08 persistence checkpoint.
+remain unverified.
+
+## Incident persistence (OP-08.1)
+
+Incident Service on port 8083 owns opspilot_incident. See ADR 0024 for
+INCIDENT_DB_USER, INCIDENT_DB_PASSWORD, INCIDENT_DB_URL, provisioning and startup.
+Flyway owns V1 and Hibernate validates it. Scope reads and locks by organization.
+Commit future mutations and timeline appends together. One alert episode can
+link to one incident per tenant. Public APIs and event integration remain deferred.
