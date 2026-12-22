@@ -120,8 +120,8 @@ Default ports are gateway 8080, identity 8081, monitoring 8082, incident 8083,
 AI agent 8084, recovery 8085 and notification 8086. Each uses its directory name as
 `spring.application.name` and `application.yml`. Gateway stays reactive (WebFlux/Netty);
 other applications use MVC/Tomcat. Only health and its liveness/readiness probes are
-exposed through Actuator; details are hidden. Gateway routes explicit Identity
-and Monitoring contracts (ADRs 0011 and 0018). Other domain routes remain planned.
+exposed through Actuator; details are hidden. Gateway routes explicit Identity,
+Monitoring and Incident contracts (ADRs 0011, 0018, 0023 and 0027).
 
 The future frontend includes authentication, organizations, monitoring, incidents,
 investigations, approvals, knowledge management, notifications, audits and settings.
@@ -1204,7 +1204,7 @@ link to one incident per tenant. Event integration remains deferred.
 
 ## Incident management (OP-08.2)
 
-Use the eight Incident contracts on port 8083 until OP-08.4. See ADR 0025
+Use Gateway port 8080 for the eight management contracts. See ADR 0025
 and the Incident Management Postman collection. Set INCIDENT_IDENTITY_URL
 and share a distinct IDENTITY_INCIDENT_SERVICE_TOKEN only with Identity.
 All workspace roles read. VIEWER cannot write. Validate assignees before
@@ -1214,9 +1214,18 @@ tests (including all 10 OP-08.1 checks) and 141 Identity tests.
 
 ## Incident alert association and correlation (OP-08.3)
 
-Use GET and POST /api/v1/incidents/{id}/alerts on port 8083. Configure
+Use GET and POST /api/v1/incidents/{id}/alerts through Gateway. Configure
 INCIDENT_MONITORING_URL for bearer-authorized detail validation before locking.
 V3 permits one active automatic group per tenant/service. Preserve one owner per
 episode, atomic timeline writes and fresh-transaction retries as in ADR 0026.
 AlertCorrelation is internal only. No live delivery or automatic resolution.
 Local Incident verification passed 35 tests, including all 22 OP-08.2 checks.
+
+## Incident Gateway integration (OP-08.4)
+
+Gateway port 8080 exposes ten Incident contracts. GATEWAY_INCIDENT_URL defaults
+to http://localhost:8083 for local-dev. Reserve direct 8083 for private diagnostics.
+Keep Incident credentials and internal correlation outside Gateway. See ADR 0027.
+On 2026-12-22 all 35 Gateway tests passed. Disposable live services verified
+all ten routes including authoritative association, replay and tenant isolation.
+OP-08 is locally complete. Kafka-based creation remains deferred to OP-11.

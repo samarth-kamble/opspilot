@@ -10,7 +10,7 @@ import org.springframework.web.util.pattern.*;
 @Component
 public class GatewayRoutes {
     public enum Access { PUBLIC, COOKIE, PROTECTED, WEBHOOK, HEALTH }
-    public enum Target { IDENTITY, MONITORING, LOCAL }
+    public enum Target { IDENTITY, MONITORING, INCIDENT, LOCAL }
     public record Route(HttpMethod method, PathPattern path, Access access, boolean oauthInitiation, Target target) {}
     private final List<Route> routes=new ArrayList<>();
     public GatewayRoutes(){
@@ -45,6 +45,18 @@ public class GatewayRoutes {
         monitoring("GET", service + "/health");
         monitoring("GET", service + "/health/history");
         String uuid = "/{id:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}";
+        String incidents = "/api/v1/incidents";
+        String incident = incidents + uuid;
+        for (String method : List.of("GET", "POST")) {
+            incident(method, incidents);
+            incident(method, incident + "/alerts");
+        }
+        incident("GET", incident);
+        incident("PATCH", incident);
+        incident("PATCH", incident + "/status");
+        incident("PUT", incident + "/assignment");
+        incident("GET", incident + "/timeline");
+        incident("POST", incident + "/notes");
         String alerts = "/api/v1/alerts";
         monitoring("GET", alerts);
         monitoring("GET", alerts + uuid);
@@ -62,6 +74,9 @@ public class GatewayRoutes {
     private void add(String method, String path, Access access, boolean oauth) {
         add(method, path, access, oauth, access == Access.HEALTH ? Target.LOCAL : Target.IDENTITY);
     }
+    private void incident(String method, String path) {
+        add(method, path, Access.PROTECTED, false, Target.INCIDENT);
+    }
     private void monitoring(String method, String path) {
         add(method, path, Access.PROTECTED, false, Target.MONITORING);
     }
@@ -71,7 +86,8 @@ public class GatewayRoutes {
     public Optional<Route> find(HttpMethod method, String path) {
         var parsed = PathContainer.parsePath(path);
         return routes.stream().filter(route -> route.method().equals(method) && route.path().matches(parsed)
-                && !(route.path().getPatternString().startsWith("/api/v1/alert") && path.contains("%"))).findFirst();
+                && !(path.contains("%") && (route.target() == Target.INCIDENT
+                        || route.path().getPatternString().startsWith("/api/v1/alert")))).findFirst();
     }
     public List<Route> all(){return List.copyOf(routes);}
 }

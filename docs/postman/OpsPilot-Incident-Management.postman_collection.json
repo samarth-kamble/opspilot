@@ -2,12 +2,12 @@
   "info": {
     "name": "OpsPilot Incident Management",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run in order against a disposable workspace on Incident port 8083. Set accessToken (engineer or administrator or owner), viewerToken (same workspace), foreignToken (different workspace), assigneeId (eligible user UUID) and viewerId (viewer UUID). Creates a real incident and leaves it resolved. Keep credentials in a private environment. Supply alertId and secondAlertId as two different, unlinked Monitoring episode UUIDs in this workspace. Both may be resolved. Use new IDs for each run."
+    "description": "Run in order against a disposable workspace through Gateway port 8080. Override baseUrl with http://localhost:8083 only for private Incident diagnostics. Set accessToken (engineer or administrator or owner), viewerToken (same workspace), foreignToken (different workspace), assigneeId (eligible user UUID) and viewerId (viewer UUID). Creates a real incident and leaves it resolved. Keep credentials in a private environment. Supply alertId and secondAlertId as two different, unlinked Monitoring episode UUIDs in this workspace. Both may be resolved. Use new IDs for each run."
   },
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:8083",
+      "value": "http://localhost:8080",
       "type": "string"
     },
     {

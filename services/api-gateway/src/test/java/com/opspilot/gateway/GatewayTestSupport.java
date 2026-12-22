@@ -27,6 +27,12 @@ abstract class GatewayTestSupport {
     static final RSAKey KEY;
     static final HttpServer IDENTITY;
     static final HttpServer MONITORING;
+    static final HttpServer INCIDENT;
+    static final AtomicInteger INCIDENT_REQUESTS = new AtomicInteger();
+    static final String INCIDENTS = "/api/v1/incidents";
+    static final String INCIDENT_PATH = INCIDENTS + "/" + UUID.randomUUID();
+    static volatile MonitoringRequest incidentRequest;
+    static volatile int incidentStatus;
     static final AtomicInteger VALIDATIONS = new AtomicInteger(), REQUESTS = new AtomicInteger();
     static volatile int validationStatus = 204;
     static volatile boolean slow;
@@ -65,6 +71,10 @@ abstract class GatewayTestSupport {
             MONITORING.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
             MONITORING.createContext("/", GatewayTestSupport::monitoring);
             MONITORING.start();
+            INCIDENT = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            INCIDENT.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+            INCIDENT.createContext("/", GatewayTestSupport::incident);
+            INCIDENT.start();
         } catch (Exception error) { throw new ExceptionInInitializerError(error); }
     }
     private static void monitoring(HttpExchange exchange) {
@@ -111,6 +121,7 @@ abstract class GatewayTestSupport {
         String upstream = "http://127.0.0.1:" + IDENTITY.getAddress().getPort();
         p.add("opspilot.gateway.identity-url", () -> upstream); p.add("opspilot.gateway.jwks-url", () -> upstream + "/.well-known/jwks.json");
         p.add("opspilot.gateway.monitoring-url", () -> "http://127.0.0.1:" + MONITORING.getAddress().getPort());
+        p.add("opspilot.gateway.incident-url", () -> "http://127.0.0.1:" + INCIDENT.getAddress().getPort());
         p.add("opspilot.gateway.service-token", () -> SERVICE);
         p.add("spring.data.redis.host", REDIS::getHost); p.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
         p.add("spring.data.redis.password", () -> "");
@@ -142,5 +153,36 @@ abstract class GatewayTestSupport {
     String token() throws Exception { return token("http://localhost:8081", "opspilot-api", Instant.now().plusSeconds(900), true); }
     String tenantToken() throws Exception {
         return token("http://localhost:8081", "opspilot-api", Instant.now().plusSeconds(900), true, "OWNER");
+    }
+
+    private static void incident(HttpExchange exchange) throws java.io.IOException {
+        try (exchange) {
+            var headers = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
+            headers.putAll(exchange.getRequestHeaders());
+            var uri = exchange.getRequestURI();
+            incidentRequest = new MonitoringRequest(exchange.getRequestMethod(), uri.getRawPath(), uri.getRawQuery(),
+                    new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8), headers);
+            INCIDENT_REQUESTS.incrementAndGet();
+            int status = incidentStatus;
+            if (status == -1) return;
+            if (status == -2) {
+                Thread.sleep(800);
+                return;
+            }
+            if (status >= 400) {
+                if (status == 503) exchange.getResponseHeaders().set("Retry-After", "5");
+                if (status == 401) exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
+                send(exchange, status, "{\"status\":" + status + ",\"detail\":\"Incident rejected.\"}");
+                return;
+            }
+            if (status == 201 && uri.getPath().equals(INCIDENTS)) {
+                exchange.getResponseHeaders().set("Location", INCIDENT_PATH);
+            }
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, 2);
+            exchange.getResponseBody().write(new byte[] {'{', '}'});
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

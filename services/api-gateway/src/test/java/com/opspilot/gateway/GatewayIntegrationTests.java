@@ -22,6 +22,7 @@ class GatewayIntegrationTests extends GatewayTestSupport {
         redis.getConnectionFactory().getReactiveConnection().serverCommands().flushDb().block();
         validationStatus = 204; slow = false; VALIDATIONS.set(0); REQUESTS.set(0);
         MONITORING_REQUESTS.set(0); monitoringSlow = false; monitoringDisconnect = false;
+        INCIDENT_REQUESTS.set(0); incidentStatus = 200;
     }
     @Test void publicRoutingPreservesQueryAndCorrelationAndRemovesSpoofedHeaders() throws Exception {
         var response = request("POST", "/api/v1/auth/register?trace=a%2Bb", "{}", "Content-Type", "application/json", "X-Correlation-ID", "test-correlation",
@@ -154,7 +155,8 @@ class GatewayIntegrationTests extends GatewayTestSupport {
         assertThat(response.statusCode()).isEqualTo(504); assertThat(response.body()).contains("status"); assertThat(REQUESTS.get()).isEqualTo(1);
     }
     @Test void explicitContractAllowlistHasThirtyNineContracts() {
-        assertThat(new GatewayRoutes().all()).filteredOn(route -> route.target() != GatewayRoutes.Target.MONITORING)
+        assertThat(new GatewayRoutes().all()).filteredOn(route -> route.target() == GatewayRoutes.Target.IDENTITY
+                || route.target() == GatewayRoutes.Target.LOCAL)
                 .hasSize(39);
     }
 
@@ -349,5 +351,114 @@ class GatewayIntegrationTests extends GatewayTestSupport {
         assertThat(disconnected.statusCode()).isEqualTo(502);
         assertThat(disconnected.body()).contains("Upstream service is unavailable").doesNotContain("127.0.0.1");
         assertThat(MONITORING_REQUESTS.get()).isEqualTo(2);
+    }
+
+    @Test void forwardsTenIncidentContractsWithOriginalBearerBodyAndQuery() throws Exception {
+        record Contract(String method, String path, String body) {}
+        String id = INCIDENT_PATH;
+        var contracts = List.of(
+                new Contract("POST", INCIDENTS, "{\"title\":\"Queue\",\"severity\":\"HIGH\"}"),
+                new Contract("GET", INCIDENTS + "?page=1&size=20&search=a%2Bb%20c", null),
+                new Contract("GET", id, null),
+                new Contract("PATCH", id, "{\"description\":null}"),
+                new Contract("PATCH", id + "/status", "{\"status\":\"MITIGATED\"}"),
+                new Contract("PUT", id + "/assignment", "{\"assignedTo\":null}"),
+                new Contract("GET", id + "/timeline?page=2&size=5", null),
+                new Contract("POST", id + "/notes", "{\"message\":\"Restored\"}"),
+                new Contract("GET", id + "/alerts?page=1&size=10", null),
+                new Contract("POST", id + "/alerts", "{\"alertId\":\"" + UUID.randomUUID() + "\"}"));
+        for (var contract : contracts) {
+            incidentStatus = contract.method().equals("POST") ? 201 : 200;
+            String bearer = "Bearer " + tenantToken();
+            var reply = request(contract.method(), contract.path(), contract.body(), "Authorization", bearer,
+                    "Origin", "http://localhost:3000", "Content-Type", "application/json", "X-Correlation-ID", "incident-test",
+                    "Cookie", "refresh=untrusted", "X-OpsPilot-CSRF", "1", "X-User-Id", "fake", "X-Role", "OWNER",
+                    "X-OpsPilot-Service-Credential", "spoofed", "X-Organization-Id", "fake");
+            assertThat(reply.statusCode()).as(contract.path()).isEqualTo(incidentStatus);
+            var uri = java.net.URI.create(contract.path());
+            assertThat(incidentRequest.method()).isEqualTo(contract.method());
+            assertThat(incidentRequest.path()).isEqualTo(uri.getRawPath());
+            assertThat(incidentRequest.query()).isEqualTo(uri.getRawQuery());
+            assertThat(incidentRequest.body()).isEqualTo(Objects.toString(contract.body(), ""));
+            assertThat(incidentRequest.headers().get("Authorization")).containsExactly(bearer);
+            assertThat(incidentRequest.headers()).doesNotContainKeys("Cookie", "X-OpsPilot-CSRF", "X-User-Id",
+                    "X-Role", "X-OpsPilot-Service-Credential", "X-Organization-Id");
+            assertThat(reply.headers().firstValue("X-Correlation-ID")).contains("incident-test");
+            if (contract.path().equals(INCIDENTS)) {
+                assertThat(reply.headers().firstValue("Location")).contains(id);
+                assertThat(reply.headers().firstValue("Access-Control-Expose-Headers").orElseThrow()).contains("Location");
+            }
+        }
+        assertThat(VALIDATIONS.get()).isEqualTo(10);
+        assertThat(INCIDENT_REQUESTS.get()).isEqualTo(10);
+        assertThat(new GatewayRoutes().all()).filteredOn(r -> r.target() == GatewayRoutes.Target.INCIDENT)
+                .hasSize(10).allMatch(r -> r.access() == GatewayRoutes.Access.PROTECTED);
+    }
+
+    @Test void requiresAuthenticatedLiveWorkspaceBeforeIncidentRouting() throws Exception {
+        assertThat(request("GET", INCIDENTS, null).statusCode()).isEqualTo(401);
+        assertThat(request("GET", INCIDENTS, null, "Authorization", "Bearer invalid").statusCode()).isEqualTo(401);
+        assertThat(request("GET", INCIDENTS, null, "Authorization", "Bearer " + token()).statusCode()).isEqualTo(403);
+        String bearer = "Bearer " + tenantToken();
+        validationStatus = 401; // Identity rejects revoked sessions and stale membership with the same status.
+        assertThat(request("POST", INCIDENTS, "{}", "Authorization", bearer).statusCode()).isEqualTo(401);
+        validationStatus = 503;
+        assertThat(request("GET", INCIDENT_PATH, null, "Authorization", bearer).statusCode()).isEqualTo(503);
+        assertThat(INCIDENT_REQUESTS.get()).isZero();
+    }
+
+    @Test void incidentsShareTheExistingUserQuota() throws Exception {
+        String bearer = "Bearer " + tenantToken();
+        for (var path : List.of("/api/v1/organizations", SERVICE_PATH, INCIDENTS, INCIDENT_PATH)) {
+            assertThat(request("GET", path, null, "Authorization", bearer).statusCode()).isEqualTo(200);
+        }
+        var limited = request("POST", INCIDENTS, "{}", "Authorization", bearer);
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+        assertThat(INCIDENT_REQUESTS.get()).isEqualTo(2);
+    }
+
+    @Test void incidentPreflightAllowsPatchAndPutButNoUnknownContracts() throws Exception {
+        for (String method : List.of("PATCH", "PUT")) {
+            var response = request("OPTIONS", INCIDENT_PATH + (method.equals("PUT") ? "/assignment" : "/status"),
+                    null, "Origin", "http://localhost:3000", "Access-Control-Request-Method", method,
+                    "Access-Control-Request-Headers", "authorization,content-type");
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Access-Control-Allow-Methods").orElseThrow()).contains(method);
+        }
+        for (var invalid : List.of("DELETE " + INCIDENT_PATH, "POST " + INCIDENT_PATH + "/timeline",
+                "GET " + INCIDENTS + "/bad-id", "GET " + INCIDENT_PATH + "/notes",
+                "GET " + INCIDENT_PATH + "/%61lerts", "GET " + INCIDENTS + "/", "POST " + INCIDENTS + "/correlate",
+                "POST /internal/v1/identity/incident-assignees/validate", "GET /actuator/env")) {
+            var parts = invalid.split(" ");
+            assertThat(request(parts[0], parts[1], null, "Authorization", "Bearer " + tenantToken()).statusCode())
+                    .as(invalid).isIn(400, 403, 404);
+        }
+        assertThat(INCIDENT_REQUESTS.get()).isZero();
+        assertThat(REQUESTS.get()).isZero();
+    }
+
+    @Test void preservesIncidentProblemDetailsAndHeaders() throws Exception {
+        for (int status : List.of(400, 401, 403, 404, 409, 503)) {
+            incidentStatus = status;
+            var response = request("PATCH", INCIDENT_PATH, "{}", "Authorization", "Bearer " + tenantToken());
+            assertThat(response.statusCode()).isEqualTo(status);
+            assertThat(response.body()).isEqualTo("{\"status\":" + status + ",\"detail\":\"Incident rejected.\"}");
+            assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/problem+json");
+            if (status == 503) assertThat(response.headers().firstValue("Retry-After")).contains("5");
+            if (status == 401) assertThat(response.headers().firstValue("WWW-Authenticate")).contains("Bearer");
+        }
+    }
+
+    @Test void sanitizesIncidentTimeoutAndDisconnectWithoutMutationRetries() throws Exception {
+        incidentStatus = -2;
+        var timeout = request("POST", INCIDENTS, "{}", "Authorization", "Bearer " + tenantToken());
+        assertThat(timeout.statusCode()).isEqualTo(504);
+        assertThat(timeout.body()).contains("Upstream response timed out").doesNotContain("127.0.0.1");
+        incidentStatus = -1;
+        var disconnect = request("PUT", INCIDENT_PATH + "/assignment", "{}", "Authorization", "Bearer " + tenantToken());
+        assertThat(disconnect.statusCode()).isEqualTo(502);
+        assertThat(disconnect.body()).contains("Upstream service is unavailable").doesNotContain("127.0.0.1");
+        assertThat(INCIDENT_REQUESTS.get()).isEqualTo(2);
     }
 }

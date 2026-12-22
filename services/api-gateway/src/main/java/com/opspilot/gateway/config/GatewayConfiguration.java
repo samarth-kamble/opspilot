@@ -35,7 +35,7 @@ public class GatewayConfiguration {
     @Bean
     WebClient identityClient(GatewayProperties p, Environment environment) {
         boolean local = environment.matchesProfiles("local-dev");
-        for (URI uri : List.of(p.identityUrl(), p.jwksUrl(), p.monitoringUrl())) {
+        for (URI uri : List.of(p.identityUrl(), p.jwksUrl(), p.monitoringUrl(), p.incidentUrl())) {
             boolean loopback = Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(uri.getHost());
             if (!uri.getScheme().equals("https") && !(local && loopback))
                 throw new IllegalArgumentException("Gateway upstreams require HTTPS; local-dev permits loopback HTTP only.");
@@ -73,6 +73,11 @@ public class GatewayConfiguration {
                                     headers.remove("X-OpsPilot-CSRF");
                                 }).build()).build())))
                         .uri(p.monitoringUrl().toString()))
+                .route("incident-public-contracts", r -> r.predicate(exchange ->
+                        routes.find(exchange.getRequest().getMethod(), exchange.getRequest().getPath().value())
+                                .filter(route -> route.target() == GatewayRoutes.Target.INCIDENT).isPresent())
+                        .filters(f -> f.removeRequestHeader(HttpHeaders.COOKIE).removeRequestHeader("X-OpsPilot-CSRF"))
+                        .uri(p.incidentUrl().toString()))
                 .build();
     }
 
@@ -111,9 +116,10 @@ public class GatewayConfiguration {
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-OpsPilot-CSRF", "X-Correlation-ID"));
         cors.setExposedHeaders(List.of("Retry-After", "X-Correlation-ID")); cors.setMaxAge(600L);
         var source = new UrlBasedCorsConfigurationSource();
-        var monitoringCors = new CorsConfiguration(cors);
-        monitoringCors.addExposedHeader(HttpHeaders.LOCATION);
-        source.registerCorsConfiguration("/api/v1/services/**", monitoringCors);
+        var locationCors = new CorsConfiguration(cors);
+        locationCors.addExposedHeader(HttpHeaders.LOCATION);
+        source.registerCorsConfiguration("/api/v1/services/**", locationCors);
+        source.registerCorsConfiguration("/api/v1/incidents/**", locationCors);
         source.registerCorsConfiguration("/**", cors);
         ServerWebExchangeMatcher permitted = exchange -> routes.find(exchange.getRequest().getMethod(),
                 exchange.getRequest().getPath().value()).filter(r -> r.access() != GatewayRoutes.Access.PROTECTED)
@@ -150,9 +156,10 @@ public class GatewayConfiguration {
                             if (route.oauthInitiation())
                                 check = check.then(limiter.check("oauth", GatewayIngressFilter.clientIp(exchange), p.oauthLimit()));
                             return check.then(sessions.validate(auth.getToken(), exchange.getAttribute(GatewayProblems.CORRELATION)))
-                                    .then(Mono.defer(() -> route.target() == GatewayRoutes.Target.MONITORING
+                                    .then(Mono.defer(() -> (route.target() == GatewayRoutes.Target.MONITORING
+                                            || route.target() == GatewayRoutes.Target.INCIDENT)
                                             && auth.getToken().getClaimAsString("org_id") == null
-                                            ? problems.write(exchange, 403, "Select a workspace to manage services.", 0).thenReturn(false)
+                                            ? problems.write(exchange, 403, "Select a workspace to access this resource.", 0).thenReturn(false)
                                             : Mono.just(true)));
                         }).defaultIfEmpty(true).flatMap(allowed -> allowed ? chain.filter(exchange) : Mono.empty()),
                         SecurityWebFiltersOrder.AUTHORIZATION)
