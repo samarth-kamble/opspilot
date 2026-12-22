@@ -1211,3 +1211,12 @@ All workspace roles read. VIEWER cannot write. Validate assignees before
 locking, then recheck the incident under lock. RESOLVED permits historical
 notes only. V2 adds INCIDENT_UPDATED. Local verification passed 22 Incident
 tests (including all 10 OP-08.1 checks) and 141 Identity tests.
+
+## Incident alert association and correlation (OP-08.3)
+
+Use GET and POST /api/v1/incidents/{id}/alerts on port 8083. Configure
+INCIDENT_MONITORING_URL for bearer-authorized detail validation before locking.
+V3 permits one active automatic group per tenant/service. Preserve one owner per
+episode, atomic timeline writes and fresh-transaction retries as in ADR 0026.
+AlertCorrelation is internal only. No live delivery or automatic resolution.
+Local Incident verification passed 35 tests, including all 22 OP-08.2 checks.

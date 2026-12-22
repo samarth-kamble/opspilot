@@ -38,6 +38,7 @@ management:
         enabled: true
 
 incident:
+  monitoring-url: ${INCIDENT_MONITORING_URL:http://localhost:8082}
   identity:
     base-url: ${INCIDENT_IDENTITY_URL:http://localhost:8081}
     issuer: ${IDENTITY_JWT_ISSUER:http://localhost:8081}

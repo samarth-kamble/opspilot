@@ -140,9 +140,9 @@ class IncidentSecurityConfiguration {
                 .addFilterAfter(new LiveSessionFilter(identity, properties, json), BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, HEALTH).permitAll()
-                        .requestMatchers(HttpMethod.GET, INCIDENTS, INCIDENTS + "/*", INCIDENTS + "/*/timeline")
+                        .requestMatchers(HttpMethod.GET, INCIDENTS, INCIDENTS + "/*", INCIDENTS + "/*/timeline", INCIDENTS + "/*/alerts")
                                 .hasAnyAuthority("OWNER", "ADMIN", "ENGINEER", "VIEWER")
-                        .requestMatchers(HttpMethod.POST, INCIDENTS, INCIDENTS + "/*/notes")
+                        .requestMatchers(HttpMethod.POST, INCIDENTS, INCIDENTS + "/*/notes", INCIDENTS + "/*/alerts")
                                 .hasAnyAuthority("OWNER", "ADMIN", "ENGINEER")
                         .requestMatchers(HttpMethod.PATCH, INCIDENTS + "/*", INCIDENTS + "/*/status")
                                 .hasAnyAuthority("OWNER", "ADMIN", "ENGINEER")

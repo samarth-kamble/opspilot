@@ -80,4 +80,18 @@ public class IncidentRepository {
         query.where(where).orderBy(cb.desc(row.get("openedAt")), cb.desc(row.get("id")));
         return database.createQuery(query).setFirstResult(offset).setMaxResults(size + 1).getResultList();
     }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Incident> lockActiveCorrelation(UUID organizationId, UUID serviceId) {
+        return database.createQuery("""
+                select i from Incident i
+                where i.organizationId = :org and i.correlationServiceId = :service
+                  and i.source = ALERT_CORRELATION and i.status <> RESOLVED
+                """, Incident.class)
+                .setParameter("org", organizationId)
+                .setParameter("service", serviceId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .setMaxResults(1)
+                .getResultList().stream().findFirst();
+    }
 }

@@ -40,6 +40,8 @@ public class Incident {
     @Enumerated(EnumType.STRING)
     private Source source;
 
+    private UUID correlationServiceId;
+
     private UUID assignedTo;
 
     private UUID createdBy;
@@ -191,5 +193,12 @@ public class Incident {
             case OPEN -> throw new IllegalStateException("Cannot reopen");
         }
         status = next;
+    }
+
+    public static Incident correlated(UUID organization, UUID service, String title, String description,
+            Severity severity, Instant now) {
+        var incident = new Incident(organization, title, description, severity, Source.ALERT_CORRELATION, null, now);
+        incident.correlationServiceId = service;
+        return incident;
     }
 }

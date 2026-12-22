@@ -24,6 +24,10 @@ public class IncidentAlertRepository {
     }
 
     public List<IncidentAlert> list(UUID organizationId, UUID incidentId, int offset, int limit) {
+        return page(organizationId, incidentId, offset, limit, false);
+    }
+
+    public List<IncidentAlert> page(UUID organizationId, UUID incidentId, int offset, int limit, boolean lookAhead) {
         if (offset < 0 || limit < 1 || limit > 100) {
             throw new IllegalArgumentException("Expected nonnegative offset and limit between 1 and 100");
         }
@@ -35,7 +39,7 @@ public class IncidentAlertRepository {
                 .setParameter("organization", organizationId)
                 .setParameter("incident", incidentId)
                 .setFirstResult(offset)
-                .setMaxResults(limit)
+                .setMaxResults(lookAhead ? limit + 1 : limit)
                 .getResultList();
     }
 

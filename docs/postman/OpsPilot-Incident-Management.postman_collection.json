@@ -2,7 +2,7 @@
   "info": {
     "name": "OpsPilot Incident Management",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run in order against a disposable workspace on Incident port 8083. Set accessToken (engineer or administrator or owner), viewerToken (same workspace), foreignToken (different workspace), assigneeId (eligible user UUID) and viewerId (viewer UUID). Creates a real incident and leaves it resolved. Keep credentials in a private environment."
+    "description": "Run in order against a disposable workspace on Incident port 8083. Set accessToken (engineer or administrator or owner), viewerToken (same workspace), foreignToken (different workspace), assigneeId (eligible user UUID) and viewerId (viewer UUID). Creates a real incident and leaves it resolved. Keep credentials in a private environment. Supply alertId and secondAlertId as two different, unlinked Monitoring episode UUIDs in this workspace. Both may be resolved. Use new IDs for each run."
   },
   "variable": [
     {
@@ -37,6 +37,16 @@
     },
     {
       "key": "incidentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "alertId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "secondAlertId",
       "value": "",
       "type": "string"
     }
@@ -506,6 +516,260 @@
       ]
     },
     {
+      "name": "Deny viewer link",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{viewerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"alertId\": \"{{alertId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Deny viewer link\", function () {",
+              "  pm.response.to.have.status(403);",
+              "  pm.expect(pm.response.json().status).to.eql(403);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Link Monitoring episode",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"alertId\": \"{{alertId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Link Monitoring episode\", function () {",
+              "  pm.response.to.have.status(201);",
+              "  pm.expect(pm.response.json().alertId).to.eql(pm.variables.get(\"alertId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repeat same link",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"alertId\": \"{{alertId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Repeat same link\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().alertId).to.eql(pm.variables.get(\"alertId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read linked alerts as viewer",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts?page=0&size=20",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "0"
+            },
+            {
+              "key": "size",
+              "value": "20"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{viewerToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Read linked alerts as viewer\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().items.map(link => link.alertId)).to.include(pm.variables.get(\"alertId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hide foreign links",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts?page=0&size=20",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ],
+          "query": [
+            {
+              "key": "page",
+              "value": "0"
+            },
+            {
+              "key": "size",
+              "value": "20"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{foreignToken}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Hide foreign links\", function () {",
+              "  pm.response.to.have.status(404);",
+              "  pm.expect(pm.response.json().status).to.eql(404);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Investigate",
       "request": {
         "method": "PATCH",
@@ -808,6 +1072,110 @@
             "exec": [
               "pm.test(\"Replay resolution\", function () {",
               "  pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Replay historical link",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"alertId\": \"{{alertId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Replay historical link\", function () {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().alertId).to.eql(pm.variables.get(\"alertId\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject new link after resolution",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/alerts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "incidents",
+            "{{incidentId}}",
+            "alerts"
+          ]
+        },
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"alertId\": \"{{secondAlertId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject new link after resolution\", function () {",
+              "  pm.response.to.have.status(409);",
+              "  pm.expect(pm.response.json().status).to.eql(409);",
               "});"
             ]
           }

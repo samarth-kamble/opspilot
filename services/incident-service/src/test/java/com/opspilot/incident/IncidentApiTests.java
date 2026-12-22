@@ -26,6 +26,8 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
+import com.opspilot.incident.alert.service.AlertOpening;
+import com.opspilot.incident.alert.service.AlertCorrelation;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,17 +52,25 @@ class IncidentApiTests extends IncidentPostgresTest {
     private static final AtomicInteger VALIDATION_STATUS = new AtomicInteger(204);
     private static final AtomicInteger VALIDATIONS = new AtomicInteger();
     private static final AtomicInteger ELIGIBILITY = new AtomicInteger(204);
+    private static final AtomicInteger MONITORING_CALLS = new AtomicInteger();
+    private static volatile int monitoringStatus;
+    private static volatile String monitoringBody;
+    private static volatile String forwarded;
+    private static volatile UUID serviceId;
+    private static final HttpServer MONITORING = monitoring();
     private static final HttpServer IDENTITY = identity();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
     @LocalServerPort private int port;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AlertCorrelation correlation;
     private UUID tenant;
     private UUID user;
 
     @DynamicPropertySource
     static void identityProperties(DynamicPropertyRegistry properties) {
+        properties.add("incident.monitoring-url", () -> "http://127.0.0.1:" + MONITORING.getAddress().getPort());
         properties.add("incident.identity.base-url", () -> "http://127.0.0.1:" + IDENTITY.getAddress().getPort());
         properties.add("incident.identity.issuer", () -> ISSUER);
         properties.add("incident.identity.audience", () -> AUDIENCE);
@@ -72,12 +82,16 @@ class IncidentApiTests extends IncidentPostgresTest {
         tenant = UUID.randomUUID();
         user = UUID.randomUUID();
         VALIDATION_STATUS.set(204);
+        monitoringStatus = 200;
+        monitoringBody = null;
+        serviceId = UUID.randomUUID();
         ELIGIBILITY.set(204);
     }
 
     @AfterAll
     static void closeIdentity() {
         IDENTITY.stop(0);
+        MONITORING.stop(0);
         HTTP.close();
     }
 
@@ -413,5 +427,161 @@ class IncidentApiTests extends IncidentPostgresTest {
         assertThat(call(200, "PATCH", status, Map.of("status", "RESOLVED"))).isEqualTo(resolved);
         call(409, "PATCH", status, Map.of("status", "RESOLVED", "rootCause", "Different"));
         assertThat(events(path).size()).isEqualTo(3);
+    }
+
+    private static HttpServer monitoring() {
+        try {
+            var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/api/v1/alerts/", exchange -> {
+                try (exchange) {
+                    MONITORING_CALLS.incrementAndGet();
+                    forwarded = exchange.getRequestHeaders().getFirst("Authorization");
+                    if (!"GET".equals(exchange.getRequestMethod()) || forwarded == null
+                            || exchange.getRequestHeaders().containsKey("X-OpsPilot-Service-Credential")) {
+                        exchange.sendResponseHeaders(403, -1);
+                        return;
+                    }
+                    var alert = UUID.fromString(exchange.getRequestURI().getPath().substring("/api/v1/alerts/".length()));
+                    String body = monitoringBody == null ? """
+                            {"id":"%s","serviceId":"%s","status":"RESOLVED","severity":"HIGH"}
+                            """.formatted(alert, serviceId) : monitoringBody;
+                    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(monitoringStatus, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                }
+            });
+            server.start();
+            return server;
+        } catch (java.io.IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    @Test
+    void linksHistoricalAlertsWithRoleChecksAndListsLocalReferences() throws Exception {
+        var incident = create();
+        var path = incident + "/alerts";
+        for (var role : List.of("OWNER", "ADMIN", "ENGINEER")) {
+            var jwt = token(role);
+            var episode = UUID.randomUUID();
+            serviceId = UUID.randomUUID();
+            var body = Map.of("alertId", episode);
+            var response = request("POST", path, jwt, body);
+            assertThat(response.statusCode()).isEqualTo(201);
+            assertThat(("Bearer " + jwt).equals(forwarded)).isTrue();
+            var link = json.readTree(response.body());
+            assertThat(link.get("alertId").asString()).isEqualTo(episode.toString());
+            assertThat(link.get("serviceId").asString()).isEqualTo(serviceId.toString());
+            assertThat(link.get("linkedBy").asString()).isEqualTo(user.toString());
+            assertThat(link.has("severity") || link.has("status")).isFalse();
+            assertThat(call(200, "POST", path, body)).isEqualTo(link);
+        }
+        int count = MONITORING_CALLS.get();
+        monitoringStatus = 503;
+        for (var role : List.of("OWNER", "ADMIN", "ENGINEER", "VIEWER")) {
+            assertThat(request("GET", path, token(role), null).statusCode()).isEqualTo(200);
+        }
+        assertThat(request("POST", path, token("VIEWER"), Map.of("alertId", UUID.randomUUID())).statusCode()).isEqualTo(403);
+        var first = call(200, "GET", path + "?size=2", null);
+        var second = call(200, "GET", path + "?size=2&page=1", null);
+        assertThat(first.get("items").size()).isEqualTo(2);
+        assertThat(first.get("hasNext").asBoolean()).isTrue();
+        assertThat(second.get("items").size()).isOne();
+        assertThat(second.get("hasNext").asBoolean()).isFalse();
+        call(400, "GET", path + "?size=101", null);
+        assertThat(MONITORING_CALLS.get()).isEqualTo(count);
+        assertThat(events(incident).size()).isEqualTo(4);
+        assertThat(events(incident).get(1).get("eventType").asString()).isEqualTo("ALERT_LINKED");
+    }
+
+    @Test
+    void rejectsUntrustedMetadataForeignResourcesAndUnavailableMonitoring() throws Exception {
+        String incident = create();
+        String path = incident + "/alerts";
+        var alert = UUID.randomUUID();
+        var body = Map.of("alertId", alert);
+        call(400, "POST", path, Map.of("alertId", alert, "serviceId", serviceId));
+        call(400, "POST", path, Map.of("alertId", alert, "organizationId", tenant));
+        call(400, "POST", path, Map.of("alertId", "invalid"));
+        call(400, "POST", path, Map.of());
+        monitoringBody = "internal diagnostics";
+        for (int status : List.of(401, 403, 404, 500, 503, 302, 200)) {
+            monitoringStatus = status;
+            var error = call(status == 401 ? 401 : status == 403 || status == 404 ? 404 : 503, "POST", path, body);
+            assertThat(error.toString()).doesNotContain(monitoringBody);
+        }
+        monitoringBody = json.writeValueAsString(Map.of("id", UUID.randomUUID(), "serviceId", serviceId));
+        call(503, "POST", path, body);
+        monitoringBody = json.writeValueAsString(Map.of("id", alert));
+        call(503, "POST", path, body);
+        assertThat(events(incident).size()).isOne();
+        int count = MONITORING_CALLS.get();
+        tenant = UUID.randomUUID();
+        call(404, "GET", path, null);
+        call(404, "POST", path, body);
+        assertThat(MONITORING_CALLS.get()).isEqualTo(count);
+    }
+
+    @Test
+    void resolvedIncidentOnlyReturnsExistingAssociation() throws Exception {
+        String incident = create();
+        var path = incident + "/alerts";
+        var body = Map.of("alertId", UUID.randomUUID());
+        var first = call(201, "POST", path, body);
+        call(200, "PATCH", incident + "/status", Map.of("status", "RESOLVED", "resolutionSummary", "Restored"));
+        assertThat(call(200, "POST", path, body)).isEqualTo(first);
+        call(409, "POST", path, Map.of("alertId", UUID.randomUUID()));
+        assertThat(events(incident).size()).isEqualTo(3);
+    }
+
+    @Test
+    void concurrentManualLinksHaveOneOwnerAndOneEvent() throws Exception {
+        String first = create();
+        String second = create();
+        var body = Map.of("alertId", UUID.randomUUID());
+        var jwt = token("ENGINEER");
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(() -> request("POST", first + "/alerts", jwt, body));
+            var two = pool.submit(() -> request("POST", second + "/alerts", jwt, body));
+            assertThat(List.of(one.get().statusCode(), two.get().statusCode())).containsExactlyInAnyOrder(201, 409);
+            var conflict = one.get().statusCode() == 409 ? one.get() : two.get();
+            assertThat(conflict.body()).doesNotContain(first.substring(INCIDENTS.length() + 1), second.substring(INCIDENTS.length() + 1));
+        }
+        assertThat(events(first).size() + events(second).size()).isEqualTo(3);
+    }
+
+    @Test
+    void failedManualTimelineAppendLeavesNoLink() throws Exception {
+        var path = create();
+        jdbc.execute("alter table incident_timeline add constraint reject_link check (actor_id <> '" + user + "') not valid");
+        try {
+            call(500, "POST", path + "/alerts", Map.of("alertId", UUID.randomUUID()));
+        } finally {
+            jdbc.execute("alter table incident_timeline drop constraint reject_link");
+        }
+        assertThat(call(200, "GET", path + "/alerts", null).get("items").size()).isZero();
+        assertThat(events(path).size()).isOne();
+    }
+
+    @Test
+    void concurrentManualAndAutomaticAssociationLeaveNoEmptyIncident() throws Exception {
+        var manual = create();
+        var alert = UUID.randomUUID();
+        var opening = new AlertOpening(UUID.randomUUID(), tenant, alert, serviceId, AlertOpening.Level.HIGH,
+                "Queue delays", AlertOpening.Origin.HEALTH_CHECK, Instant.now());
+        var jwt = token("ADMIN");
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var link = workers.submit(() -> request("POST", manual + "/alerts", jwt, Map.of("alertId", alert)));
+            var automatic = workers.submit(() -> correlation.correlate(opening));
+            var winner = automatic.get();
+            boolean manualWon = manual.equals(INCIDENTS + "/" + winner);
+            assertThat(link.get().statusCode()).isEqualTo(manualWon ? 201 : 409);
+            assertThat(correlation.correlate(opening)).isEqualTo(winner);
+            assertThat(call(200, "GET", INCIDENTS, null).get("items").size()).isEqualTo(manualWon ? 1 : 2);
+            assertThat(events(INCIDENTS + "/" + winner).size()).isEqualTo(2);
+            assertThat(jdbc.queryForObject("select count(*) from incident_alerts where organization_id=?",
+                    Integer.class, tenant)).isOne();
+        }
     }
 }

@@ -6,6 +6,8 @@ import java.util.Set;
 import org.springframework.util.MultiValueMap;
 import com.opspilot.incident.exception.IncidentProblems.Rejected;
 
+import com.opspilot.incident.alert.api.AlertContracts.*;
+import com.opspilot.incident.alert.service.AlertAssociation;
 import com.opspilot.incident.incident.api.IncidentContracts.*;
 import com.opspilot.incident.incident.repository.IncidentFilter;
 import com.opspilot.incident.incident.service.IncidentManagement;
@@ -27,7 +29,10 @@ class IncidentController {
             "assignedTo", "search", "openedFrom", "openedTo");
     private final IncidentManagement service;
 
-    IncidentController(IncidentManagement service) {
+    private final AlertAssociation associations;
+
+    IncidentController(IncidentManagement service, AlertAssociation associations) {
+        this.associations = associations;
         this.service = service;
     }
 
@@ -79,6 +84,22 @@ class IncidentController {
     @ResponseStatus(HttpStatus.CREATED)
     Event note(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @Valid @RequestBody Note body) {
         return service.note(from(jwt), id, body);
+    }
+
+    @GetMapping("/{id}/alerts")
+    Page<Reference> alerts(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @RequestParam MultiValueMap<String, String> parameters,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(1000) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        validate(parameters, Set.of("page", "size"));
+        return associations.list(from(jwt), id, page, size);
+    }
+
+    @PostMapping("/{id}/alerts")
+    ResponseEntity<Reference> associate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+            @Valid @RequestBody Link body) {
+        var result = associations.associate(jwt, id, UUID.fromString(body.alertId()));
+        return ResponseEntity.status(result.created() ? 201 : 200).body(result.reference());
     }
 
     private static void validate(MultiValueMap<String, String> parameters, Set<String> allowed) {
