@@ -1233,7 +1233,7 @@ OP-08 is locally complete. Kafka-based creation remains deferred to OP-11.
 ## Alerts and integrations UI (OP-09.1)
 
 Under /workspace/[organizationSlug], use /alerts, /alerts/[alertId] and
-/settings/integrations. Keep Incident navigation disabled. features/alerts
+/settings/integrations. features/alerts
 owns filters, indicators, details and occurrence evidence. features/integrations
 owns the webhook form, confirmations and one-time token disclosure. Both use
 shared paged tables. Treat administrative retirement separately from recovery.
@@ -1253,3 +1253,17 @@ Lost tokens require explicit rotation.
 diff checks. A Node smoke test exercised all ten contracts through Gateway
 against disposable services, including external alert evidence and retirement.
 Browser interaction and clipboard verification remain outstanding.
+
+## Incident management UI (OP-09.3)
+
+Under /workspace/[organizationSlug], /incidents and /incidents/[incidentId]
+with /timeline and /alerts use the verified workspace shell. features/incidents
+owns the list, overview, forms, event history and stored alert references.
+Service and Incident layouts share DetailNavigation. Writers can add historical
+notes after resolution. Only active writers are eligible for assignment.
+Keep submissions disabled and show unavailable states until OP-09.4 connects
+Gateway queries and mutations. Backend authorization remains authoritative.
+
+106 frontend tests passed (95 existing and 11 new), along with ESLint,
+TypeScript, production build and git diff --check. Browser smoke testing
+was blocked because the browser access host was unavailable.

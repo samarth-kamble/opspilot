@@ -14,6 +14,12 @@ export const workspaceSettingsSections = [
   ...accountSettingsLinks,
 ] as const;
 
+export const incidentSections = [
+  { label: "Overview", section: "" },
+  { label: "Timeline", section: "timeline" },
+  { label: "Alerts", section: "alerts" },
+] as const;
+
 export const workspaceServiceSections = [
   { label: "Overview", section: "" },
   { label: "Health History", section: "history" },
@@ -32,10 +38,11 @@ export function isWorkspacePath(path: string): path is WorkspacePath {
   if (segments[3] === "alerts") {
     return segments.length === 4 || (segments.length === 5 && isResourceId(segments[4]));
   }
-  if (segments[3] === "services") {
+  if (segments[3] === "services" || segments[3] === "incidents") {
+    const sections = segments[3] === "services" ? workspaceServiceSections : incidentSections;
     return segments.length === 4 || (isResourceId(segments[4] ?? "") &&
       (segments.length === 5 || (segments.length === 6 &&
-        workspaceServiceSections.some(({ section }) => section && section === segments[5]))));
+        sections.some(({ section }) => section && section === segments[5]))));
   }
   return segments.length === 3 || (segments[3] === "settings" &&
     (segments.length === 4 || (segments.length === 5 &&

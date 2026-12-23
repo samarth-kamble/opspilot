@@ -7,7 +7,7 @@ import { Bell } from "lucide-react";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { workspaceServiceSections, workspaceSettingsSections } from "@/features/organizations/workspace-route";
+import { incidentSections, workspaceServiceSections, workspaceSettingsSections } from "@/features/organizations/workspace-route";
 import { SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceAccountMenu } from "./workspace-account-menu";
@@ -31,6 +31,9 @@ function WorkspaceHeader({ overviewHref, settingsHref, settings, pathname }: {
   const { isMobile, open, openMobile } = useSidebar();
   const expanded = isMobile ? openMobile : open;
   const subsection = workspaceSettingsSections.find(({ section }) => pathname === settingsHref + "/" + section)?.label;
+  const incidentsHref = overviewHref + "/incidents";
+  const incidentDetail = pathname.startsWith(incidentsHref + "/");
+  const incidentSection = pathname.slice(incidentsHref.length + 1).split("/")[1] ?? "";
   const alertsHref = overviewHref + "/alerts";
   const alerts = pathname === alertsHref || pathname.startsWith(alertsHref + "/");
   const servicesHref = overviewHref + "/services";
@@ -38,9 +41,12 @@ function WorkspaceHeader({ overviewHref, settingsHref, settings, pathname }: {
   const serviceSection = pathname.slice(servicesHref.length + 1).split("/")[1];
   const serviceLabel = workspaceServiceSections.find(({ section }) => section === serviceSection)?.label ?? "Service details";
   const parent = settings && subsection ? { href: settingsHref, label: "Settings" }
+    : incidentDetail ? { href: incidentsHref, label: "Incidents" }
     : alerts && pathname !== alertsHref ? { href: alertsHref, label: "Alerts" }
     : services && pathname !== servicesHref ? { href: servicesHref, label: "Services" } : null;
-  const pageLabel = alerts ? (parent ? "Alert details" : "Alerts") : services ? (parent ? serviceLabel : "Services") : settings ? (subsection ?? "Settings") : "Overview";
+  const pageLabel = pathname === incidentsHref ? "Incidents"
+    : incidentDetail ? incidentSections.find(item => item.section === incidentSection)?.label ?? "Incident details"
+    : alerts ? (parent ? "Alert details" : "Alerts") : services ? (parent ? serviceLabel : "Services") : settings ? (subsection ?? "Settings") : "Overview";
   return (
     <header className="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-border bg-background px-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,24rem)_minmax(2.25rem,1fr)] sm:px-6 lg:px-8">
       <div className="flex min-w-0 items-center gap-3">

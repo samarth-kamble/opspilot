@@ -19,6 +19,7 @@ export function WorkspacePageSearch({ overviewHref, settingsHref }: { overviewHr
   const pages = [
     { label: "Overview", href: overviewHref },
     { label: "Services", href: overviewHref + "/services" },
+    { label: "Incidents", href: overviewHref + "/incidents" },
     { label: "Alerts", href: overviewHref + "/alerts" },
     { label: "Settings", href: settingsHref },
     ...workspaceSettingsSections

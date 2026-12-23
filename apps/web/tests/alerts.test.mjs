@@ -37,7 +37,7 @@ test("only implemented alert and integration routes survive sign-in", () => {
   for (const path of [root + "/alerts", root + "/alerts/" + alert.id, root + "/settings/integrations"]) {
     assert.equal(safeDestination(path + "?token=discard#discard"), path);
   }
-  for (const path of ["/incidents", "/alerts/bad", "/alerts/" + alert.id + "/notes"]) {
+  for (const path of ["/incidents/bad", "/alerts/bad", "/alerts/" + alert.id + "/notes"]) {
     assert.equal(safeDestination(root + path), "/login");
   }
 });
