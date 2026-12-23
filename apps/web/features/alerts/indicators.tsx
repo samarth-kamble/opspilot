@@ -1,3 +1,4 @@
+import type { AcknowledgementControl } from "./hooks";
 import { Bell, BellOff, CircleCheck, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,9 +33,9 @@ export function Acknowledgement({ alert }: { alert: Alert }) {
   </span>;
 }
 
-export function AcknowledgeAction({ alert }: { alert: Alert }) {
+export function AcknowledgeAction({ alert, control }: { alert: Alert; control?: AcknowledgementControl }) {
   if (alert.status === "RESOLVED") return null;
   const action = alert.acknowledged ? "Unacknowledge" : "Acknowledge";
-  return <Button type="button" variant="outline" disabled aria-label={action + " " + alert.title}
-    title="Acknowledgement changes aren’t available yet.">{action}</Button>;
+  return <Button type="button" variant="outline" disabled={!control || control.pending} aria-label={action + " " + alert.title}
+    onClick={() => control?.submit(alert)}>{action}</Button>;
 }

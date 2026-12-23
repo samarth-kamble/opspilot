@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const conditions = { FIRING: "Firing", RESOLVED: "Resolved" };
 export const severities = { CRITICAL: "Critical", HIGH: "High", MEDIUM: "Medium", LOW: "Low", INFO: "Info" };
 export const sources = { HEALTH_CHECK: "Health check", EXTERNAL_WEBHOOK: "External webhook" };
@@ -18,32 +20,6 @@ export const evidenceLabels = {
   EXTERNAL_RETIRED: "Administrative retirement · External condition retired",
 };
 
-type Resolution = "SERVICE_RECOVERED" | "MONITORING_PAUSED" | "MONITORING_RECONFIGURED"
-  | "SERVICE_DEACTIVATED" | "STATE_RECONCILED" | "EXTERNAL_RESOLVED" | "INTEGRATION_DISABLED";
-type Opening = { eventType: keyof typeof evidenceLabels; observedAt: string };
-export type Occurrence = Opening & { id: string; httpStatusCode: number | null; errorType: string | null };
-export type Alert = {
-  id: string;
-  serviceId: string;
-  serviceName: string;
-  source: keyof typeof sources;
-  alertType: keyof typeof alertTypes;
-  title: string;
-  description: string | null;
-  severity: keyof typeof severities;
-  status: keyof typeof conditions;
-  occurrenceCount: number;
-  firstSeenAt: string;
-  lastSeenAt: string;
-  createdAt: string;
-  updatedAt: string;
-  resolvedAt: string | null;
-  resolutionReason: Resolution | null;
-  acknowledged: boolean;
-  acknowledgedAt: string | null;
-  acknowledgedBy: string | null;
-};
-export type AlertDetail = Alert & { opening: Opening | null };
 export type AlertFilters = {
   status: Alert["status"] | "";
   severity: Alert["severity"] | "";
@@ -53,3 +29,22 @@ export type AlertFilters = {
   from: string;
   to: string;
 };
+
+const keys = <T extends string>(labels: Record<T, string>) => z.enum(Object.keys(labels) as [T, ...T[]]);
+const instant = z.iso.datetime();
+const opening = z.object({ eventType: keys(evidenceLabels), observedAt: instant });
+export const occurrenceSchema = opening.extend({
+  id: z.uuid(), httpStatusCode: z.int().nullable(), errorType: z.string().nullable(),
+});
+export const alertSchema = z.object({
+  id: z.uuid(), serviceId: z.uuid(), serviceName: z.string(), source: keys(sources), alertType: keys(alertTypes),
+  title: z.string(), description: z.string().nullable(), severity: keys(severities), status: keys(conditions),
+  occurrenceCount: z.int().nonnegative(), firstSeenAt: instant, lastSeenAt: instant, createdAt: instant, updatedAt: instant,
+  resolvedAt: instant.nullable(), resolutionReason: z.enum(["SERVICE_RECOVERED", "MONITORING_PAUSED",
+    "MONITORING_RECONFIGURED", "SERVICE_DEACTIVATED", "STATE_RECONCILED", "EXTERNAL_RESOLVED", "INTEGRATION_DISABLED"]).nullable(),
+  acknowledged: z.boolean(), acknowledgedAt: instant.nullable(), acknowledgedBy: z.uuid().nullable(),
+});
+export const detailSchema = alertSchema.extend({ opening: opening.nullable() });
+export type Alert = z.infer<typeof alertSchema>;
+export type AlertDetail = z.infer<typeof detailSchema>;
+export type Occurrence = z.infer<typeof occurrenceSchema>;

@@ -96,13 +96,13 @@ export function isAccessError(error: unknown) {
   return error instanceof SessionScopeError || (error instanceof ApiError && [401, 403, 404].includes(error.status));
 }
 
-export function queryView<T>(query: UseQueryResult<T>): SettingsData<T> {
+export function queryView<T>(query: UseQueryResult<T>, resource = "service"): SettingsData<T> {
   if (query.data !== undefined && !isAccessError(query.error)) return { status: "ready", data: query.data };
   if (query.isError) {
     const { error } = query;
     return { status: "error",
       message: error instanceof ApiError
-        ? error.status === 404 ? "This service isn’t available in this workspace."
+        ? error.status === 404 ? `This ${resource} isn’t available in this workspace.`
           : error.status === 403 ? "You don’t have permission to view this resource." : error.message
         : undefined,
       retry: isAccessError(error) ? undefined : () => { void query.refetch(); },
@@ -117,7 +117,7 @@ type Operation =
   | { kind: "configure"; id: string; values: HealthConfigurationInput }
   | { kind: "pause" | "resume" | "deactivate"; id: string };
 
-async function invalidate(client: QueryClient, scope: services.MonitoringScope, keys: readonly (readonly unknown[])[]) {
+export async function invalidate(client: QueryClient, scope: services.MonitoringScope, keys: readonly (readonly unknown[])[]) {
   await Promise.all(keys.map((queryKey) => client.cancelQueries({ queryKey })));
   assertApiScope(scope.auth);
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });
@@ -177,4 +177,17 @@ export function useMonitoringMutation() {
   const { scope } = useMonitoringScope();
   const client = useQueryClient();
   return { scope, ...useMutation(monitoringMutationOptions(scope, client)) };
+}
+
+// Fetch a single service page on demand. Historical filters may include inactive services.
+export function useServiceChoices(page: number, includeInactive: boolean, active = true) {
+  const { enabled, scope } = useMonitoringScope();
+  const params = { page, size: 20, includeInactive };
+  const query = useQuery({ ...activeReads, enabled: enabled && active, queryKey: monitoringKeys(scope).list(params),
+    staleTime: 60_000, queryFn: ({ signal }) => services.listServices(scope, params, signal) });
+  return {
+    services: isAccessError(query.error) ? undefined : query.data?.items.filter((item) => includeInactive || item.active),
+    page, hasNext: !!query.data?.hasNext && page < 1000,
+    loading: query.isFetching, error: query.isError, retry: () => void query.refetch(),
+  };
 }

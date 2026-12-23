@@ -57,7 +57,7 @@ export type HealthObservation = {
 export type PageSlice<T> = { items: readonly T[]; page: number; size: number; hasNext: boolean };
 
 export type ServiceFilters = { search: string; environment: Environment | ""; serviceType: ServiceType | ""; status: HealthStatus | "" };
-export type ServiceListParams = { page: number; size: number; search?: string; environment?: Environment;
+export type ServiceListParams = { includeInactive?: boolean; page: number; size: number; search?: string; environment?: Environment;
   serviceType?: ServiceType; status?: HealthStatus };
 export type HistoryDates = { from: string; to: string };
 export type HistoryParams = { page: number; size: number; from?: string; to?: string };

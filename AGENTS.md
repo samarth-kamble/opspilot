@@ -1237,8 +1237,19 @@ Under /workspace/[organizationSlug], use /alerts, /alerts/[alertId] and
 owns filters, indicators, details and occurrence evidence. features/integrations
 owns the webhook form, confirmations and one-time token disclosure. Both use
 shared paged tables. Treat administrative retirement separately from recovery.
-OP-09.2 will connect Gateway data and mutations. Until then show unavailable
-states and disable writes. Only mount disclosure for a successful create or
-rotate response. Discard the credential on dismissal or workspace change.
-Never put tokens in localStorage, persisted Zustand state, query caches, URLs,
-analytics or logs.
+
+## Alerts and integrations connectivity (OP-09.2)
+
+Use the authenticated Gateway client for five alert and five integration
+management contracts. Scope queries to verified workspace and session.
+Poll alerts in the foreground every 15 seconds with failure backoff.
+Refresh integration metadata by invalidation. Webhook ingestion stays external.
+Create and rotate once outside mutation caches. Disclose only in component
+memory and clear on dismissal, navigation, logout or workspace change.
+Never put credentials in storage, stores, caches, URLs, analytics or logs.
+Lost tokens require explicit rotation.
+
+95 frontend tests passed, along with ESLint, TypeScript, production build and
+diff checks. A Node smoke test exercised all ten contracts through Gateway
+against disposable services, including external alert evidence and retirement.
+Browser interaction and clipboard verification remain outstanding.

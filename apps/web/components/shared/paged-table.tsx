@@ -37,7 +37,7 @@ export function PagedTable<T extends { id: string }>({ state, label, columns, em
           </SettingsList>
         </TableBody>
       </SettingsTable>
-      <PageControls label={label + " pagination"} page={page?.page} hasNext={page?.hasNext}
+      <PageControls label={label + " pagination"} page={page?.page} hasNext={page?.hasNext && page.page < 1000}
         onPageChange={onPageChange} />
     </div>
   );

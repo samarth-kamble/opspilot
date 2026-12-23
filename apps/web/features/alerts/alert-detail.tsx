@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { queryView, useMonitoringScope } from "@/features/monitoring/hooks/use-monitoring";
+import { useAcknowledgement, useAlertDetail, type AcknowledgementControl } from "./hooks";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { SettingsList, type SettingsData } from "@/components/layouts/settings/settings-controls";
@@ -21,12 +24,13 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   </div>;
 }
 
-export function AlertDetails({ state, evidence, role, root, alertId, onPageChange }: {
+export function AlertDetails({ state, evidence, role, root, alertId, control, onPageChange }: {
   state: SettingsData<AlertDetail>;
   evidence: TablePage<Occurrence>;
   role: Organization["role"];
   root: string;
   alertId: string;
+  control?: AcknowledgementControl;
   onPageChange?: (page: number) => void;
 }) {
   const detail = state.status === "ready" ? state.data : null;
@@ -42,7 +46,7 @@ export function AlertDetails({ state, evidence, role, root, alertId, onPageChang
             <Severity value={detail.severity} /><Condition value={detail.status} /><Acknowledgement alert={detail} />
           </div>}
         </div>
-        {detail && monitoringPermissions(role).manage && <AcknowledgeAction alert={detail} />}
+        {detail && monitoringPermissions(role).manage && <AcknowledgeAction control={control} alert={detail} />}
       </header>
       {state.status === "unavailable" ? <div className="space-y-2">
         <p className="text-sm text-muted-foreground">Alert details aren’t available yet.</p>
@@ -94,7 +98,15 @@ export function AlertDetails({ state, evidence, role, root, alertId, onPageChang
 }
 
 export function AlertDetailPage({ alertId }: { alertId: string }) {
+  const { scope, enabled } = useMonitoringScope();
+  return enabled ? <WorkspaceDetail key={scope.auth + alertId} alertId={alertId} /> : null;
+}
+
+function WorkspaceDetail({ alertId }: { alertId: string }) {
   const { slug, role } = useWorkspace();
-  return <AlertDetails alertId={alertId} state={{ status: "unavailable" }} evidence={{ status: "unavailable" }}
-    role={role} root={workspacePath(slug)} />;
+  const [page, setPage] = useState(0);
+  const { detail, evidence } = useAlertDetail(alertId, page);
+  const control = useAcknowledgement();
+  return <AlertDetails alertId={alertId} state={queryView(detail, "alert")} evidence={queryView(evidence, "evidence")}
+    role={role} root={workspacePath(slug)} control={control} onPageChange={setPage} />;
 }

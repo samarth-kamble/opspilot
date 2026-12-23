@@ -1,9 +1,14 @@
+import { z } from "zod";
 import type { ServiceUpdate } from "./api/services";
 import type { ServiceDetailsInput } from "./schemas/service";
 import type { HistoryDates, HistoryParams, ServiceFilters, ServiceListParams } from "./types/contracts";
 
 export const monitoringPageSize = 20;
 export const maxPage = 1000;
+
+export function pageParams(page: number) {
+  return { page: z.int().min(0).max(maxPage).parse(page), size: monitoringPageSize };
+}
 
 export function serviceParams(filters: ServiceFilters, page: number): ServiceListParams {
   return { page, size: monitoringPageSize, search: filters.search.trim() || undefined,

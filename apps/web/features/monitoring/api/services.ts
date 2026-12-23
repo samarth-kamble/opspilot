@@ -28,7 +28,7 @@ const observation = z.object({
   errorType: z.enum(["TIMEOUT", "CONNECTION_FAILURE", "DNS_FAILURE", "HTTP_ERROR", "TLS_ERROR", "SECURITY_BLOCKED",
     "INVALID_CONFIGURATION", "CAPACITY_EXCEEDED", "INTERNAL_ERROR"]).nullable(),
 });
-const slice = <T extends z.ZodType>(item: T) => z.object({
+export const slice = <T extends z.ZodType>(item: T) => z.object({
   items: z.array(item), page: count, size: count, hasNext: z.boolean(),
 });
 
@@ -48,7 +48,7 @@ function path(id: string) {
   return root + "/" + z.uuid().parse(id).toLowerCase();
 }
 
-async function request(scope: MonitoringScope, options: Omit<ScopedRequestConfig, "expectedScope">) {
+export async function request(scope: MonitoringScope, options: Omit<ScopedRequestConfig, "expectedScope">) {
   assertApiScope(scope.auth);
   if (useAuthStore.getState().organization?.id !== scope.workspaceId) throw new SessionScopeError();
   const remaining = monitoringWait(scope);
@@ -62,7 +62,7 @@ async function request(scope: MonitoringScope, options: Omit<ScopedRequestConfig
     return response;
   } catch (error) {
     assertApiScope(scope.auth);
-    if (error instanceof ApiError && error.status === 429) {
+    if (error instanceof ApiError && (error.status === 429 || (error.status === 503 && error.retryAfter))) {
       cooldown = { auth: scope.auth, until: Math.max(cooldown?.auth === scope.auth ? cooldown.until : 0,
         Date.now() + (error.retryAfter ?? 15) * 1000) };
     }
