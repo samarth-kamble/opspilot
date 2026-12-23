@@ -2,8 +2,9 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { SettingsList, type SettingsData } from "@/components/layouts/settings/settings-controls";
+import { SettingsList } from "@/components/layouts/settings/settings-controls";
 import { DetailNavigation } from "@/components/shared/detail-navigation";
+import { ActionContext, useIncidentActions, useIncidentDetail } from "./hooks";
 import { Severity } from "@/features/alerts/indicators";
 import { CheckedAt } from "@/features/monitoring/components/health-status";
 import { useWorkspace } from "@/features/organizations/workspace-context";
@@ -37,9 +38,11 @@ export function IncidentHeader({ incident, role, detailsHref, pathname }: {
   </header>;
 }
 
-export function IncidentLayout({ incidentId, children, state = { status: "unavailable" } }: {
-  incidentId: string; children: ReactNode; state?: SettingsData<Incident>;
+export function IncidentLayout({ incidentId, children }: {
+  incidentId: string; children: ReactNode;
 }) {
+  const state = useIncidentDetail(incidentId);
+  const actions = useIncidentActions();
   const pathname = usePathname();
   const { slug, role, id } = useWorkspace();
   const detailsHref = workspacePath(slug) + "/incidents/" + incidentId;
@@ -47,13 +50,15 @@ export function IncidentLayout({ incidentId, children, state = { status: "unavai
   const unavailable = section ? section.label + " unavailable." : "Incident details are unavailable.";
   const incident = state.status === "ready" && state.data.organizationId === id &&
     state.data.id.toLowerCase() === incidentId.toLowerCase() ? state.data : undefined;
-  return <div className="min-w-0 space-y-6">
-    <IncidentHeader {...{ incident, role, detailsHref, pathname }} />
-    {incident ? <IncidentContext.Provider value={incident}>{children}</IncidentContext.Provider>
-      : state.status === "loading" || state.status === "error"
-        ? <SettingsList state={state} label="incident">{() => null}</SettingsList>
-        : <p className="text-sm text-muted-foreground">{unavailable}</p>}
-  </div>;
+  return <ActionContext.Provider key={incidentId} value={actions}>
+    <div className="min-w-0 space-y-6">
+      <IncidentHeader {...{ incident, role, detailsHref, pathname }} />
+      {incident ? <IncidentContext.Provider value={incident}>{children}</IncidentContext.Provider>
+        : state.status === "loading" || state.status === "error"
+          ? <SettingsList state={state} label="incident">{() => null}</SettingsList>
+          : <p className="text-sm text-muted-foreground">{unavailable}</p>}
+    </div>
+  </ActionContext.Provider>;
 }
 
 export function IncidentOverview({ incident, role, members }: { incident: Incident; role: Role; members?: readonly Member[] }) {
@@ -70,7 +75,7 @@ export function IncidentOverview({ incident, role, members }: { incident: Incide
       <h2 className="font-medium">Assigned engineer</h2>
       <p className="text-sm break-all">{assignee?.name ?? incident.assignedTo ?? "Unassigned"}</p>
       {permissions(role, incident.status).change && <div className="flex flex-wrap gap-2">
-        <Assignment incident={incident} members={members} />
+        <Assignment incident={incident} />
       </div>}
       <dl className="space-y-3 border-t pt-4 text-sm">
         <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Source</dt><dd>{sources[incident.source]}</dd></div>

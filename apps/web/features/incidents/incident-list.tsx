@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ActionContext, useIncidentActions, useIncidents } from "./hooks";
 import { useReducer } from "react";
 import { PagedTable, type TablePage } from "@/components/shared/paged-table";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,11 @@ export function IncidentList({ state, root, role, filters, change, onPageChange 
 
 export function IncidentListPage() {
   const { slug, role } = useWorkspace();
-  const [{ filters }, dispatch] = useReducer(listState, { filters: emptyFilters, page: 0 });
-  return <IncidentList root={workspacePath(slug)} role={role} state={{ status: "unavailable" }}
-    filters={filters} change={dispatch} onPageChange={dispatch} />;
+  const [{ filters, page }, dispatch] = useReducer(listState, { filters: emptyFilters, page: 0 });
+  const state = useIncidents(filters, page);
+  const actions = useIncidentActions();
+  return <ActionContext.Provider value={actions}>
+    <IncidentList root={workspacePath(slug)} role={role} state={state}
+      filters={filters} change={dispatch} onPageChange={dispatch} />
+  </ActionContext.Provider>;
 }

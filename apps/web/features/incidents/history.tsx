@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useTimeline, useAssociations } from "./hooks";
 import Link from "next/link";
 import { SettingsList } from "@/components/layouts/settings/settings-controls";
 import { PageControls } from "@/components/shared/page-controls";
@@ -13,10 +15,10 @@ import { useIncident } from "./detail";
 import { AssociateAlert, InvestigationNote } from "./forms";
 
 type HistoryProps<T> = {
-  role: Role; status: Status; state: TablePage<T>; onPageChange?: (page: number) => void;
+  role: Role; status: Status; id?: string; state: TablePage<T>; onPageChange?: (page: number) => void;
 };
 
-export function IncidentTimeline({ role, status, state, onPageChange }: HistoryProps<TimelineEvent>) {
+export function IncidentTimeline({ id, role, status, state, onPageChange }: HistoryProps<TimelineEvent>) {
   return <section className="space-y-5">
     <h2 className="text-lg font-semibold">Timeline</h2>
     <SettingsList label="timeline" state={state}>
@@ -37,15 +39,15 @@ export function IncidentTimeline({ role, status, state, onPageChange }: HistoryP
         <PageControls label="Timeline pagination" page={page} hasNext={hasNext && page < 1000} onPageChange={onPageChange} />
       </>}
     </SettingsList>
-    {permissions(role, status).note && <InvestigationNote />}
+    {permissions(role, status).note && <InvestigationNote target={id ? { id, status } : undefined} />}
   </section>;
 }
 
-export function IncidentAlerts({ role, status, state, root, onPageChange }: HistoryProps<AlertReference> & { root: string }) {
+export function IncidentAlerts({ id, role, status, state, root, onPageChange }: HistoryProps<AlertReference> & { root: string }) {
   return <section className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-semibold">Associated alerts</h2>
-      {permissions(role, status).change && <AssociateAlert />}
+      {permissions(role, status).change && <AssociateAlert target={id ? { id, status } : undefined} />}
     </header>
     <PagedTable state={state} label="associated alerts" columns={["Alert ID", "Service ID", "Linked", "Linked by"]}
       empty="No alerts associated." onPageChange={onPageChange}>
@@ -53,7 +55,7 @@ export function IncidentAlerts({ role, status, state, root, onPageChange }: Hist
         <TableCell><Link className="underline underline-offset-4" href={root + "/alerts/" + link.alertId}>{link.alertId}</Link></TableCell>
         <TableCell>{link.serviceId}</TableCell>
         <TableCell><CheckedAt value={link.linkedAt} /></TableCell>
-        <TableCell>{link.linkedBy ?? "Unavailable"}</TableCell>
+        <TableCell>{link.linkedBy ?? "System"}</TableCell>
       </>}
     </PagedTable>
   </section>;
@@ -61,12 +63,14 @@ export function IncidentAlerts({ role, status, state, root, onPageChange }: Hist
 
 export function Timeline() {
   const { role } = useWorkspace();
-  const { status } = useIncident();
-  return <IncidentTimeline role={role} status={status} state={{ status: "unavailable" }} />;
+  const { id, status } = useIncident();
+  const [page, setPage] = useState(0);
+  return <IncidentTimeline id={id} role={role} status={status} state={useTimeline(id, page)} onPageChange={setPage} />;
 }
 
 export function AssociatedAlerts() {
   const { slug, role } = useWorkspace();
-  const { status } = useIncident();
-  return <IncidentAlerts root={workspacePath(slug)} role={role} status={status} state={{ status: "unavailable" }} />;
+  const { id, status } = useIncident();
+  const [page, setPage] = useState(0);
+  return <IncidentAlerts root={workspacePath(slug)} id={id} role={role} status={status} state={useAssociations(id, page)} onPageChange={setPage} />;
 }

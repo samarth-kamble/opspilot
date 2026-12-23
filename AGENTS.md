@@ -1261,9 +1261,40 @@ with /timeline and /alerts use the verified workspace shell. features/incidents
 owns the list, overview, forms, event history and stored alert references.
 Service and Incident layouts share DetailNavigation. Writers can add historical
 notes after resolution. Only active writers are eligible for assignment.
-Keep submissions disabled and show unavailable states until OP-09.4 connects
-Gateway queries and mutations. Backend authorization remains authoritative.
+Backend authorization remains authoritative.
 
 106 frontend tests passed (95 existing and 11 new), along with ESLint,
 TypeScript, production build and git diff --check. Browser smoke testing
 was blocked because the browser access host was unavailable.
+
+## Incident management connectivity (OP-09.4)
+
+features/incidents connects all ten contracts through the authenticated Gateway
+client. Scope TanStack Query keys by verified workspace UUID and session.
+Use 300 ms search debounce, foreground 15-second polling and shared backoff.
+Send only dirty metadata, refresh affected views on conflicts and never replay
+ambiguous creation automatically. Identity returns one unpaged roster on
+assignment dialog open. Page eligible members locally and alerts on the server.
+
+119 frontend tests passed (106 existing and 13 new), plus ESLint, TypeScript,
+production build and git diff --check. A Node smoke test exercised all ten
+contracts through Gateway against disposable services, including a real
+Monitoring alert, 201/200 association replay, one timeline link, unassignment
+and a post-resolution note. Browser interactions remain unverified.
+
+## Workspace overview and functional verification (OP-09.5)
+
+The workspace root uses features/overview and existing Gateway list queries.
+Show up to five rows per section. Eight bounded first pages cover active
+incidents (OPEN, INVESTIGATING, MITIGATED), recent incidents, unacknowledged
+firing alerts, active services and DOWN/DEGRADED service filters. Health is
+filter-based. Do not infer totals or overall health from these pages. Keep
+the existing 15-second foreground polling, session scope and failure backoff.
+Writers reuse service registration and incident creation dialogs.
+
+127 frontend tests passed (119 existing and eight overview tests), plus
+ESLint, TypeScript, production build and git diff --check. A disposable Node
+Gateway check verified all eight reads, empty health issue results and changes
+after alert acknowledgement and incident resolution. Earlier Phase 3 live
+workflow evidence remains separate. Browser access was unavailable, leaving
+viewport, theme, navigation and interactive workspace switching checks pending.
