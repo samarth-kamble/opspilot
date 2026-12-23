@@ -9,7 +9,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { checkErrorLabels, formatLatency } from "../presentation";
 import type { HealthObservation, HistoryDates, PageSlice } from "../types/contracts";
 import { CheckedAt, OutcomeBadge } from "./health-status";
-import { PageControls } from "./page-controls";
+import { PageControls } from "@/components/shared/page-controls";
 import { historyDateError, historyParams, maxPage } from "../inputs";
 import { queryView, useHealthHistory, useServiceDetailContext } from "../hooks/use-monitoring";
 

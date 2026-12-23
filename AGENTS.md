@@ -1229,3 +1229,16 @@ Keep Incident credentials and internal correlation outside Gateway. See ADR 0027
 On 2026-12-22 all 35 Gateway tests passed. Disposable live services verified
 all ten routes including authoritative association, replay and tenant isolation.
 OP-08 is locally complete. Kafka-based creation remains deferred to OP-11.
+
+## Alerts and integrations UI (OP-09.1)
+
+Under /workspace/[organizationSlug], use /alerts, /alerts/[alertId] and
+/settings/integrations. Keep Incident navigation disabled. features/alerts
+owns filters, indicators, details and occurrence evidence. features/integrations
+owns the webhook form, confirmations and one-time token disclosure. Both use
+shared paged tables. Treat administrative retirement separately from recovery.
+OP-09.2 will connect Gateway data and mutations. Until then show unavailable
+states and disable writes. Only mount disclosure for a successful create or
+rotate response. Discard the credential on dismissal or workspace change.
+Never put tokens in localStorage, persisted Zustand state, query caches, URLs,
+analytics or logs.

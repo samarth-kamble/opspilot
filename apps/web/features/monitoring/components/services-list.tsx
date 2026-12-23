@@ -14,7 +14,7 @@ import { useWorkspace } from "@/features/organizations/workspace-context";
 import { workspacePath } from "@/features/organizations/workspace-route";
 import { environmentLabels, healthLabels, monitoringPermissions, serviceTypeLabels } from "../presentation";
 import type { PageSlice, Service, ServiceFilters } from "../types/contracts";
-import { PageControls } from "./page-controls";
+import { PageControls } from "@/components/shared/page-controls";
 import { RegisterService } from "./register-service";
 import { monitoringKeys, queryView, useMonitoringScope, useServices } from "../hooks/use-monitoring";
 import { maxPage, serviceParams } from "../inputs";

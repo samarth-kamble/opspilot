@@ -10,6 +10,7 @@ export function workspacePath(slug: string): WorkspacePath {
 export const workspaceSettingsSections = [
   { label: "Members", section: "members" },
   { label: "Invitations", section: "invitations" },
+  { label: "Integrations", section: "integrations" },
   ...accountSettingsLinks,
 ] as const;
 
@@ -19,7 +20,7 @@ export const workspaceServiceSections = [
   { label: "Settings", section: "settings" },
 ] as const;
 
-export function isServiceId(value: string) {
+export function isResourceId(value: string) {
   return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 }
 
@@ -28,8 +29,11 @@ export function isWorkspacePath(path: string): path is WorkspacePath {
   const slug = segments[2] ?? "";
   if (segments[0] !== "" || segments[1] !== "workspace" || slug.length > 100 ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
+  if (segments[3] === "alerts") {
+    return segments.length === 4 || (segments.length === 5 && isResourceId(segments[4]));
+  }
   if (segments[3] === "services") {
-    return segments.length === 4 || (isServiceId(segments[4] ?? "") &&
+    return segments.length === 4 || (isResourceId(segments[4] ?? "") &&
       (segments.length === 5 || (segments.length === 6 &&
         workspaceServiceSections.some(({ section }) => section && section === segments[5]))));
   }

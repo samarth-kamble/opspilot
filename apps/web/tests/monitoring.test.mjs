@@ -112,7 +112,8 @@ test("disconnected settings disable save and preserve the consequence review for
 test("Services is enabled and only implemented service paths survive sign-in", () => {
   const workspace = workspaceNavigation[0];
   assert.equal(workspace.items.find(({ label }) => label === "Services").route, "services");
-  for (const label of ["Alerts", "Incidents"]) assert.equal(workspace.items.find((item) => item.label === label).route, null);
+  assert.equal(workspace.items.find((item) => item.label === "Alerts").route, "alerts");
+  assert.equal(workspace.items.find((item) => item.label === "Incidents").route, null);
   for (const path of [basePath, `${basePath}/${service.id}`, `${basePath}/${service.id}/history`, `${basePath}/${service.id}/settings`]) {
     assert.equal(safeDestination(path + "?page=1#content"), path);
   }

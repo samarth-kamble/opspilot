@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Building2, Mail, UsersRound } from "lucide-react";
+import { Building2, Mail, UsersRound, Webhook } from "lucide-react";
 import { SettingsLayout, type SettingsLink } from "@/components/layouts/settings/settings-layout";
 import { personalSettingsTabs } from "@/features/account/components/personal-settings-tabs";
 import { workspacePath } from "../../workspace-route";
@@ -16,6 +16,7 @@ export function WorkspaceSettingsLayout({ children }: { children: ReactNode }) {
     { label: "Members", href: root + "/members", icon: UsersRound },
   ];
   if (managedRoles(organization.role).length) links.push({ label: "Invitations", href: root + "/invitations", icon: Mail });
+  links.push({ label: "Integrations", href: root + "/integrations", icon: Webhook });
   const personalLinks = personalSettingsTabs.map(({ label, section, icon }) => ({ label, href: root + "/" + section, icon }));
   return (
     <SettingsLayout title="Settings" groups={[

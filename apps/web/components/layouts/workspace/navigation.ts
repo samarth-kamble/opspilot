@@ -9,7 +9,7 @@ export const workspaceNavigation = [
     items: [
       { label: "Overview", icon: LayoutDashboard, route: "overview" },
       { label: "Services", icon: Server, route: "services" },
-      { label: "Alerts", icon: Bell, route: null },
+      { label: "Alerts", icon: Bell, route: "alerts" },
       { label: "Incidents", icon: Siren, route: null },
     ],
   },
