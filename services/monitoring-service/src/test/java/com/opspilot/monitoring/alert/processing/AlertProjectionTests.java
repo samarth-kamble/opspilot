@@ -1,6 +1,14 @@
 package com.opspilot.monitoring.alert.processing;
 
 import java.util.UUID;
+import com.opspilot.monitoring.outbox.AlertEvent;
+import com.opspilot.monitoring.outbox.AlertEventCapture;
+import com.opspilot.monitoring.outbox.AlertOutboxRepository;
+import com.opspilot.monitoring.alert.enums.AlertResolutionReason;
+import com.opspilot.monitoring.alert.enums.AlertSource;
+import com.opspilot.monitoring.healthtransition.enums.HealthTransitionEventType;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +27,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class AlertProjectionTests extends MonitoringPostgresTest {
     @Autowired JdbcTemplate db;
+    @Autowired AlertOutboxRepository outbox;
     @Autowired AlertProjection projection;
     @Autowired ServiceManagement management;
     @Autowired TransactionTemplate tx;
@@ -118,6 +127,8 @@ class AlertProjectionTests extends MonitoringPostgresTest {
         assertThat(db.queryForList("select resolution_reason from alerts order by first_seen_at",String.class))
                 .containsExactly("MONITORING_PAUSED","MONITORING_RECONFIGURED","SERVICE_DEACTIVATED");
         assertThat(count("alert_occurrences")).isEqualTo(6);
+        assertThat(db.queryForList("select payload->>'resolutionReason' from alert_outbox where event_type='ALERT_RESOLVED'",String.class))
+                .containsExactlyInAnyOrder("MONITORING_PAUSED","MONITORING_RECONFIGURED","SERVICE_DEACTIVATED");
         var unconfigured=probe();
         db.update("delete from health_check_configs where id=?",unconfigured.config);
         management.deactivate(unconfigured.tenant,unconfigured.service);
@@ -136,6 +147,7 @@ class AlertProjectionTests extends MonitoringPostgresTest {
         try {
             assertThat(step()).isTrue();
             assertThat(count("alerts")).isZero();
+            assertThat(count("alert_outbox")).isZero();
             assertThat(count("alert_occurrences")).isZero();
             assertThat(step()).isTrue();
             assertThat(step()).isFalse();
@@ -150,10 +162,12 @@ class AlertProjectionTests extends MonitoringPostgresTest {
             assertThat(step()).isTrue();
             assertThat(db.queryForObject("select status from alerts where service_id=?",String.class,p.service)).isEqualTo("FIRING");
             assertThat(count("alert_occurrences")).isEqualTo(2);
+            assertThat(count("alert_outbox")).isEqualTo(2);
         } finally { db.execute("alter table health_transition_events drop constraint fail_resolution"); }
         db.update("update health_transition_events set retry_at=now() where id=?",recovery);
         assertThat(step()).isTrue();
         assertThat(count("alert_occurrences")).isEqualTo(3);
+        assertThat(count("alert_outbox")).isEqualTo(3);
     }
 
     @Test
@@ -226,6 +240,7 @@ class AlertProjectionTests extends MonitoringPostgresTest {
         assertThat(projection.reconcileOne()).isFalse();
         assertThat(db.queryForList("select service_id from alerts",UUID.class)).containsExactly(down.service);
         assertThat(count("alert_occurrences")).isOne();
+        assertThat(count("alert_outbox")).isOne();
     }
 
     @Test
@@ -307,7 +322,136 @@ class AlertProjectionTests extends MonitoringPostgresTest {
         assertThat(db.queryForList("select resolution_reason from alerts",String.class)).containsExactly("STATE_RECONCILED");
         assertThat(db.queryForList("select event_type from alert_occurrences order by observed_at",String.class))
                 .containsExactly("RECONCILED_DOWN","STATE_RECONCILED");
+        assertThat(db.queryForObject("select payload->>'openingType' from alert_outbox where event_type='ALERT_OPENED'",
+                String.class)).isEqualTo("RECONCILED_DOWN");
+        assertThat(db.queryForObject("select payload->>'resolutionReason' from alert_outbox where event_type='ALERT_RESOLVED'",
+                String.class)).isEqualTo("STATE_RECONCILED");
         assertThat(db.queryForObject("select count(execution_id) from health_transition_events",Integer.class)).isZero();
         assertThat(projection.reconcileOne()).isFalse();
+    }
+
+    @Test
+    void capturesEpisodeIdentityAndEffectiveTimesAcrossRecoveryAndRecurrence(
+            @Autowired com.opspilot.monitoring.alert.management.AlertManagement alerts,
+            @Autowired tools.jackson.databind.ObjectMapper json) {
+        var p = probe();
+        observation(p, true);
+        assertThat(step()).isTrue();
+        var opening = outbox.pending(10).getFirst().event();
+        assertThat(opening.schemaVersion()).isOne();
+        assertThat(opening.aggregateType()).isEqualTo(AlertEvent.Aggregate.ALERT);
+        assertThat(opening.eventType()).isEqualTo(AlertEvent.Type.ALERT_OPENED);
+        assertThat(opening.organizationId()).isEqualTo(p.tenant);
+        assertThat(opening.aggregateId()).isEqualTo(db.queryForObject("select id from alerts", UUID.class));
+        var payload = (AlertEvent.OpenedV1) opening.payload();
+        assertThat(payload.alertId()).isEqualTo(opening.aggregateId());
+        assertThat(payload.serviceId()).isEqualTo(p.service);
+        assertThat(payload.source()).isEqualTo(AlertSource.HEALTH_CHECK);
+        assertThat(payload.openingType()).isEqualTo(HealthTransitionEventType.SERVICE_DOWN);
+        assertThat(payload.firstSeenAt()).isEqualTo(opening.occurredAt());
+        assertThat(json.readTree(json.writeValueAsString(opening)).propertyNames()).containsExactlyInAnyOrder(
+                "eventId","eventType","schemaVersion","organizationId","aggregateType","aggregateId","occurredAt","payload");
+
+        var principal = new com.opspilot.monitoring.security.MonitoringPrincipal(p.tenant, UUID.randomUUID());
+        alerts.acknowledge(principal, opening.aggregateId(), true);
+        alerts.acknowledge(principal, opening.aggregateId(), false);
+        observation(p, true);
+        assertThat(step()).isTrue();
+        assertThat(count("alert_outbox")).isOne();
+        assertThat(db.queryForObject("select occurrence_count from alerts", Long.class)).isEqualTo(2L);
+        for (boolean outage : new boolean[]{false, false, true}) {
+            observation(p, outage);
+            assertThat(step()).isTrue();
+        }
+        var events = outbox.pending(10).stream().map(AlertOutboxRepository.Pending::event).toList();
+        assertThat(events).hasSize(3);
+        assertThat(events.getFirst()).isEqualTo(opening);
+        var resolution = events.get(1);
+        assertThat(resolution.aggregateId()).isEqualTo(opening.aggregateId());
+        assertThat(resolution.eventType()).isEqualTo(AlertEvent.Type.ALERT_RESOLVED);
+        var closed = (AlertEvent.ResolvedV1) resolution.payload();
+        assertThat(closed.resolutionReason()).isEqualTo(AlertResolutionReason.SERVICE_RECOVERED);
+        assertThat(closed.resolvedAt()).isEqualTo(resolution.occurredAt());
+        assertThat(events.getLast().eventType()).isEqualTo(AlertEvent.Type.ALERT_OPENED);
+        assertThat(events.getLast().aggregateId()).isNotEqualTo(opening.aggregateId());
+        assertThat(db.queryForObject("select count(distinct fingerprint) from alerts", Integer.class)).isOne();
+    }
+
+    @Test
+    void failingOutboxRollsBackBothTransitionsAndHeadRetriesExactlyOnce() {
+        var p = probe();
+        for (boolean outage : new boolean[]{true, false}) {
+            UUID event = observation(p, outage);
+            db.execute("alter table alert_outbox add constraint reject_append check (false) not valid");
+            try {
+                assertThat(step()).isTrue();
+                assertThat(count("alert_outbox")).isEqualTo(outage ? 0 : 1);
+                assertThat(count("alert_occurrences")).isEqualTo(outage ? 0 : 1);
+                assertThat(count("alerts where status='FIRING'")).isEqualTo(outage ? 0 : 1);
+                assertThat(count("alerts where status='RESOLVED'")).isZero();
+                assertThat(db.queryForObject("""
+                        select processed_at is null and attempts=1 and retry_at is not null
+                        from health_transition_events where id=?
+                        """, Boolean.class, event)).isTrue();
+            } finally {
+                db.execute("alter table alert_outbox drop constraint reject_append");
+            }
+            db.update("update health_transition_events set retry_at=now() where id=?", event);
+            assertThat(step()).isTrue();
+            assertThat(step()).isFalse();
+            assertThat(count("alert_outbox")).isEqualTo(outage ? 1 : 2);
+            assertThat(count("alert_occurrences")).isEqualTo(outage ? 1 : 2);
+        }
+    }
+
+    @Test
+    void concurrentProjectionAndRecaptureKeepOneImmutableOpening(@Autowired AlertEventCapture capture) throws Exception {
+        var p = probe();
+        observation(p, true);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> { start.await(); return step(); });
+            var second = workers.submit(() -> { start.await(); return step(); });
+            start.countDown();
+            assertThat(java.util.List.of(first.get(8, TimeUnit.SECONDS), second.get(8, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        var original = outbox.pending(100);
+        assertThat(original).hasSize(1);
+        var event = original.getFirst().event();
+        assertThatThrownBy(() -> capture.capture(event.aggregateId(), event.eventType()))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        tx.executeWithoutResult(status -> capture.capture(event.aggregateId(), event.eventType()));
+        assertThat(outbox.pending(100)).isEqualTo(original);
+        assertThatThrownBy(() -> db.update("update alert_outbox set payload=payload || '{\"title\":\"changed\"}'::jsonb"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> db.update("""
+                insert into alert_outbox(event_id,organization_id,service_id,aggregate_type,aggregate_id,event_type,
+                    schema_version,occurred_at,payload)
+                select ?,?,service_id,aggregate_type,aggregate_id,event_type,schema_version,occurred_at,payload
+                from alert_outbox
+                """, UUID.randomUUID(), UUID.randomUUID())).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void pendingReadIsBoundedDueOnlyAndStableAcrossTies() {
+        for (int i=0; i<4; i++) {
+            observation(probe(), true);
+            assertThat(step()).isTrue();
+        }
+        var ids = db.queryForList("select event_id from alert_outbox order by created_at, event_id", UUID.class);
+        db.update("update alert_outbox set publication_status='PUBLISHED',published_at=now() where event_id=?", ids.getFirst());
+        db.update("update alert_outbox set next_attempt_at=now()+interval '1 hour' where event_id=?", ids.getLast());
+        db.update("update alert_outbox set next_attempt_at=statement_timestamp()-interval '1 minute' where event_id in (?,?)",
+                ids.get(1), ids.get(2));
+        var due = outbox.pending(100);
+        assertThat(due).hasSize(2);
+        assertThat(outbox.pending(1)).containsExactly(due.getFirst());
+        assertThat(due).extracting(row -> row.event().eventId()).containsExactly(ids.get(1), ids.get(2));
+        assertThatThrownBy(() -> outbox.pending(0)).isInstanceOf(InvalidDataAccessApiUsageException.class);
+        assertThatThrownBy(() -> outbox.pending(101)).isInstanceOf(InvalidDataAccessApiUsageException.class);
+        assertThatThrownBy(() -> db.update("update alert_outbox set attempts=-1")).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> db.update("update alert_outbox set published_at=now() where publication_status='PENDING'"))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

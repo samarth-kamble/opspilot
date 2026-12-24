@@ -6,6 +6,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import com.opspilot.monitoring.outbox.AlertEvent;
+import com.opspilot.monitoring.outbox.AlertOutboxRepository;
+import com.opspilot.monitoring.alert.enums.AlertResolutionReason;
 import com.opspilot.monitoring.alert.enums.AlertSeverity;
 import com.opspilot.monitoring.alert.enums.AlertStatus;
 import com.opspilot.monitoring.alert.processing.AlertProjection;
@@ -66,12 +69,14 @@ class WebhookTransactionTests extends MonitoringPostgresTest {
         try {
             assertThat(step()).isTrue();
             assertThat(count("alerts")).isZero();
+            assertThat(count("alert_outbox")).isZero();
             assertThat(db.queryForObject("select processed_at is null and attempts=1 from health_transition_events",Boolean.class)).isTrue();
         } finally { db.execute("alter table alert_occurrences drop constraint reject_external_evidence"); }
         db.update("update health_transition_events set retry_at=now()");
         assertThat(step()).isTrue();
         assertThat(ingestion.accept(id,digest,event).disposition()).isEqualTo("DUPLICATE");
         assertThat(count("alert_occurrences")).isOne();
+        assertThat(count("alert_outbox")).isOne();
     }
 
     @Test
@@ -87,6 +92,8 @@ class WebhookTransactionTests extends MonitoringPostgresTest {
         assertThat(db.queryForObject("select processed_at is null from health_transition_events where event_type='INTEGRATION_DISABLED'",Boolean.class)).isTrue();
         assertThat(step()).isTrue();
         assertThat(count("alert_occurrences")).isEqualTo(52);
+        assertThat(count("alert_outbox where payload->>'resolutionReason'='INTEGRATION_DISABLED'")).isEqualTo(26);
+        assertThat(count("alert_outbox")).isEqualTo(52);
         assertThat(db.queryForObject("select count(*) from health_transition_events where processed_at is null",Integer.class)).isZero();
     }
 
@@ -130,5 +137,49 @@ class WebhookTransactionTests extends MonitoringPostgresTest {
             }
         }
         assertThat(count("webhook_deliveries")).isZero();
+    }
+
+    @Test
+    void webhookUpdatesPreserveOpeningSnapshotAndResolveOnlyOnce(@Autowired AlertOutboxRepository outbox) {
+        var first = firing("load");
+        ingestion.accept(id, digest, first);
+        assertThat(step()).isTrue();
+        var opening = outbox.pending(10).getFirst().event();
+        assertThat(opening.organizationId()).isEqualTo(tenant);
+        var opened = (AlertEvent.OpenedV1) opening.payload();
+        assertThat(opened.serviceId()).isEqualTo(service);
+        assertThat(opened.title()).isEqualTo(first.title());
+        assertThat(opened.severity()).isEqualTo(AlertSeverity.HIGH);
+        assertThat(opened.source().name()).isEqualTo("EXTERNAL_WEBHOOK");
+        assertThat(opened.openingType().name()).isEqualTo("EXTERNAL_FIRING");
+        assertThat(opened.firstSeenAt()).isAfter(Instant.EPOCH);
+        assertThat(ingestion.accept(id, digest, first).disposition()).isEqualTo("DUPLICATE");
+        ingestion.accept(id, digest, new Event("change","load",2,AlertStatus.FIRING,AlertSeverity.CRITICAL,
+                "Updated condition","Excluded description",Instant.EPOCH));
+        assertThat(step()).isTrue();
+        for (int sequence=3; sequence<=4; sequence++) {
+            ingestion.accept(id, digest, new Event("end-"+sequence,"load",sequence,AlertStatus.RESOLVED,
+                    AlertSeverity.INFO,"End",null,Instant.EPOCH));
+            assertThat(step()).isTrue();
+        }
+        var events = outbox.pending(10);
+        assertThat(events).hasSize(2);
+        assertThat(events.getFirst().event()).isEqualTo(opening);
+        var resolved = (AlertEvent.ResolvedV1) events.getLast().event().payload();
+        assertThat(resolved.alertId()).isEqualTo(opening.aggregateId());
+        assertThat(resolved.severity()).isEqualTo(AlertSeverity.CRITICAL);
+        assertThat(resolved.resolutionReason()).isEqualTo(AlertResolutionReason.EXTERNAL_RESOLVED);
+        assertThat(db.queryForList("select payload::text from alert_outbox",String.class))
+                .allSatisfy(value -> assertThat(value).doesNotContain("Excluded description","description","conditionKey","integrationId","token"));
+    }
+
+    @Test
+    void deactivationRetiresExternalAlertsWithoutClaimingRecovery(
+            @Autowired com.opspilot.monitoring.service.management.ServiceManagement services) {
+        ingestion.accept(id, digest, firing("load"));
+        assertThat(step()).isTrue();
+        services.deactivate(tenant, service);
+        assertThat(step()).isTrue();
+        assertThat(count("alert_outbox where payload->>'resolutionReason'='SERVICE_DEACTIVATED'")).isOne();
     }
 }

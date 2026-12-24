@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.opspilot.monitoring.integration.WebhookDigests;
+import com.opspilot.monitoring.outbox.AlertEvent;
+import com.opspilot.monitoring.outbox.AlertEventCapture;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -12,8 +14,12 @@ import org.springframework.stereotype.Component;
 class ExternalAlertProjection {
     private static final int RETIRE_BATCH=25;
     private final JdbcTemplate db;
+    private final AlertEventCapture capture;
 
-    ExternalAlertProjection(JdbcTemplate db) { this.db=db; }
+    ExternalAlertProjection(JdbcTemplate db, AlertEventCapture capture) {
+        this.db = db;
+        this.capture = capture;
+    }
 
     private record Delivery(UUID tenant,UUID service,UUID integration,String key,String severity,String title,
             String description,OffsetDateTime sourceTime,OffsetDateTime effectiveTime,boolean firing) {}
@@ -45,6 +51,7 @@ class ExternalAlertProjection {
                     values (?,?,?,?,?,'EXTERNAL_WEBHOOK','EXTERNAL_CONDITION',?,?,?,'FIRING',1,?,?,?)
                     """,alert,data.tenant,data.service,data.integration,fingerprint,data.title,data.description,data.severity,
                     data.effectiveTime,data.effectiveTime,event);
+            capture.capture(alert, AlertEvent.Type.ALERT_OPENED);
             effect="opened";
         } else {
             alert=active.getFirst();
@@ -88,6 +95,7 @@ class ExternalAlertProjection {
                 update alerts set status='RESOLVED',resolution_reason=?,resolved_at=?,updated_at=clock_timestamp(),
                 version=version+1 where id=?
                 """,reason,at,alert);
+        capture.capture(alert, AlertEvent.Type.ALERT_RESOLVED);
     }
 
     private void evidence(UUID event,UUID alert,OffsetDateTime at) {

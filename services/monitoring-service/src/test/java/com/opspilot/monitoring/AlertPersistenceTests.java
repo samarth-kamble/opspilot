@@ -190,7 +190,11 @@ class AlertPersistenceTests extends MonitoringPostgresTest {
                 select ?,a.organization_id,a.service_id,a.id,e.id,e.event_type,e.observed_at
                 from alert_upgrade.alerts a join alert_upgrade.health_transition_events e on e.service_id=a.service_id
                 """,UUID.randomUUID());
+        Flyway.configure().dataSource(database).schemas(schema).target("7").load().migrate();
+        String before = jdbc.queryForObject("select to_jsonb(a)::text from alert_upgrade.alerts a", String.class);
         Flyway.configure().dataSource(database).schemas(schema).load().migrate();
+        assertThat(jdbc.queryForObject("select to_jsonb(a)::text from alert_upgrade.alerts a", String.class)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.alert_outbox", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from alert_upgrade.alert_occurrences where integration_id is null",Integer.class)).isOne();
         assertThat(jdbc.queryForObject("select acknowledged_at is null and acknowledged_by is null from alert_upgrade.alerts",Boolean.class)).isTrue();
         assertThatThrownBy(() -> jdbc.update("update alert_upgrade.alerts set acknowledged_at=now()"))

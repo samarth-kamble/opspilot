@@ -8,6 +8,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.opspilot.monitoring.alert.enums.AlertSource;
 import com.opspilot.monitoring.alert.enums.AlertType;
 import com.opspilot.monitoring.healthtransition.enums.HealthTransitionEventType;
+import com.opspilot.monitoring.outbox.AlertEvent;
+import com.opspilot.monitoring.outbox.AlertEventCapture;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,11 +31,14 @@ public class AlertProjection {
     }
     private record Effect(Event event, String outcome) {}
     private final JdbcTemplate db;
+    private final AlertEventCapture capture;
     private final ExternalAlertProjection external;
     private final TransactionTemplate tx;
     private final MeterRegistry metrics;
 
-    public AlertProjection(JdbcTemplate db, PlatformTransactionManager manager, MeterRegistry metrics, ExternalAlertProjection external) {
+    public AlertProjection(JdbcTemplate db, PlatformTransactionManager manager, MeterRegistry metrics,
+                           ExternalAlertProjection external, AlertEventCapture capture) {
+        this.capture = capture;
         this.external = external;
         this.db = db;
         this.metrics = metrics;
@@ -166,6 +171,7 @@ public class AlertProjection {
                                 : "The service reached its configured consecutive failure threshold.",
                                 e.observed,e.observed,e.id,e.config,e.revision);
                         evidence(id,e);
+                        capture.capture(id, AlertEvent.Type.ALERT_OPENED);
                         result = "opened";
                     } else {
                         evidence(active.id,e);
@@ -209,6 +215,7 @@ public class AlertProjection {
                 from health_transition_events source
                 where a.id=? and source.id=?
                 """,reason,alert,e.id);
+        capture.capture(alert, AlertEvent.Type.ALERT_RESOLVED);
     }
 
     private void evidence(UUID alert, Event e) {

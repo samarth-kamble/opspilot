@@ -1298,3 +1298,23 @@ Gateway check verified all eight reads, empty health issue results and changes
 after alert acknowledgement and incident resolution. Earlier Phase 3 live
 workflow evidence remains separate. Browser access was unavailable, leaving
 viewport, theme, navigation and interactive workspace switching checks pending.
+
+## Monitoring transactional outbox (OP-10.1)
+
+ADR 0028 defines Monitoring Flyway V8 and the internal ALERT_OPENED and
+ALERT_RESOLVED v1 contracts. Capture immutable episode snapshots in the same
+service-locked transaction as projection, evidence and source processing.
+Use the episode UUID for identity. Never emit for acknowledgements or
+extensions. Existing projection and reconciliation flags still apply.
+No new configuration or credentials. Drain older projectors at rollout.
+No backfill, so a historical episode may emit only a resolution.
+
+The pending read is bounded to 1–100 due rows. It provides neither claims
+nor commit ordering. Publishing, retention, Kafka delivery, consumer deduplication
+and automatic Incident creation remain deferred. Preserve unpublished rows.
+
+With OPSPILOT_SIMULATOR_JAR set to the existing packaged simulator,
+`./mvnw -B -ntp -pl services/monitoring-service -am clean verify` passed
+101 tests (95 existing and six new), zero failures, errors or skips.
+Disposable PostgreSQL checks covered upgrade, replay, rollback, concurrency,
+immutable snapshots and pending retrieval. `git diff --check` passed.
