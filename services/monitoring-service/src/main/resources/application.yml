@@ -19,6 +19,11 @@ spring:
     clean-disabled: true
 
 monitoring:
+  outbox:
+    batch-size: ${MONITORING_OUTBOX_BATCH_SIZE:25}
+    lease-seconds: ${MONITORING_OUTBOX_LEASE_SECONDS:30}
+    retry-initial-ms: ${MONITORING_OUTBOX_RETRY_INITIAL_MS:1000}
+    retry-max-ms: ${MONITORING_OUTBOX_RETRY_MAX_MS:60000}
   webhooks:
     rate-per-minute: ${MONITORING_WEBHOOK_RATE_PER_MINUTE:100}
     max-conditions: ${MONITORING_WEBHOOK_MAX_CONDITIONS:1000}

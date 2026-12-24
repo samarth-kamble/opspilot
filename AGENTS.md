@@ -1318,3 +1318,21 @@ With OPSPILOT_SIMULATOR_JAR set to the existing packaged simulator,
 101 tests (95 existing and six new), zero failures, errors or skips.
 Disposable PostgreSQL checks covered upgrade, replay, rollback, concurrency,
 immutable snapshots and pending retrieval. `git diff --check` passed.
+
+## Distributed outbox processing (OP-10.2)
+
+Monitoring V9 and ADR 0029 add bounded SKIP LOCKED claims and fenced
+complete/fail operations. Keep V8 capture in the original projection transaction.
+Only claim with available relay capacity. Send after claim commit and complete
+only on confirmed success. Expired leases can be reclaimed. Pending openings
+block their own resolutions even during backoff. Preserve event IDs on retry.
+
+MONITORING_OUTBOX_BATCH_SIZE defaults to 25 (maximum 100),
+MONITORING_OUTBOX_LEASE_SECONDS to 30, MONITORING_OUTBOX_RETRY_INITIAL_MS
+to 1000 and MONITORING_OUTBOX_RETRY_MAX_MS to 60000. No automatic worker,
+publication or retention. OP-11 must handle broker ordering, duplicate delivery
+and consumer idempotency. Database fencing cannot stop an in-flight send.
+
+Focused Monitoring Maven clean verify passed 110 tests (101 existing and
+nine new) with zero failures, errors or skips using disposable PostgreSQL
+and the existing packaged simulator. git diff --check passed.
