@@ -40,6 +40,9 @@ monitoring:
   kafka:
     topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
     producer-enabled: ${MONITORING_KAFKA_PRODUCER_ENABLED:false}
+    poll-ms: ${MONITORING_KAFKA_RELAY_POLL_MS:1000}
+    concurrency: ${MONITORING_KAFKA_RELAY_CONCURRENCY:4}
+    shutdown-ms: ${MONITORING_KAFKA_RELAY_SHUTDOWN_MS:30000}
   outbox:
     batch-size: ${MONITORING_OUTBOX_BATCH_SIZE:25}
     lease-seconds: ${MONITORING_OUTBOX_LEASE_SECONDS:30}

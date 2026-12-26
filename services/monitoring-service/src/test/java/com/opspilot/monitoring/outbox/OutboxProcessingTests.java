@@ -1,6 +1,22 @@
 package com.opspilot.monitoring.outbox;
 
 import java.util.List;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import com.opspilot.monitoring.messaging.AlertLifecycleKafka;
+import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
+import org.springframework.context.ApplicationContext;
+import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.testcontainers.kafka.KafkaContainer;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -38,6 +54,198 @@ class OutboxProcessingTests extends MonitoringPostgresTest {
 
     final UUID owner = UUID.randomUUID();
     final UUID other = UUID.randomUUID();
+
+    @Test
+    void acknowledgedRecordSurvivesCompletionErrorAndIsRepublishedAfterShutdown() throws Exception {
+        var episode = open(UUID.randomUUID());
+        var processingWithFailure = org.mockito.Mockito.spy(processing);
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("test"))
+                .when(processingWithFailure).complete(org.mockito.ArgumentMatchers.eq(episode.opening()),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
+        @SuppressWarnings("unchecked")
+        KafkaTemplate<Object, Object> template = org.mockito.Mockito.mock(KafkaTemplate.class);
+        var sends = new java.util.concurrent.LinkedBlockingQueue<AlertEvent>();
+        var brokerAck = new CompletableFuture<org.springframework.kafka.support.SendResult<Object, Object>>();
+        org.mockito.Mockito.when(template.send(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> {
+                    sends.add(invocation.getArgument(2));
+                    return brokerAck;
+                });
+        var relay = new OutboxKafkaRelay(processingWithFailure, template,
+                new AlertLifecycleKafka("test.relay.lifecycle.v1", true),
+                kafkaProperties, settings, metrics, 20, 1, 30000);
+        relay.start();
+        AlertEvent sent;
+        try {
+            sent = sends.poll(10, TimeUnit.SECONDS);
+            assertThat(sent).isNotNull();
+            assertThat(published(episode.opening())).isFalse();
+        } finally {
+            brokerAck.complete(null);
+            relay.stop();
+        }
+        org.mockito.Mockito.verify(processingWithFailure).complete(org.mockito.ArgumentMatchers.eq(episode.opening()),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong());
+        assertThat(published(episode.opening())).isFalse();
+        assertThat(processing.claim(other)).isEmpty();
+        expire(episode.opening());
+        var replacement = relay(template, "test.relay.lifecycle.v1", 1);
+        try {
+            replacement.start();
+            assertThat(sends.poll(10, TimeUnit.SECONDS)).isEqualTo(sent);
+            await(() -> published(episode.opening()));
+        } finally {
+            replacement.stop();
+        }
+    }
+
+    @Autowired KafkaProperties kafkaProperties;
+    @Autowired ApplicationContext context;
+
+    @Test
+    void disabledRelayLeavesPendingEventsUnclaimed() {
+        Episode episode = open(UUID.randomUUID());
+        assertThat(context.getBeansOfType(OutboxKafkaRelay.class)).isEmpty();
+        assertThat(db.queryForObject("select attempts from alert_outbox where event_id=?", Integer.class,
+                episode.opening())).isZero();
+    }
+
+    @Test
+    void publishesOpeningBeforeResolutionWithFencedCompletion() throws Exception {
+        Episode episode = open(UUID.randomUUID());
+        UUID resolved = close(episode);
+        String topic = "test.relay.lifecycle.v1";
+        try (var broker = new KafkaContainer("apache/kafka:4.1.1")
+                .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")) {
+            broker.start();
+            String servers = broker.getBootstrapServers();
+            try (var admin = Admin.create(Map.of("bootstrap.servers", servers))) {
+                admin.createTopics(List.of(new NewTopic(topic, 3, (short) 1))).all().get(15, TimeUnit.SECONDS);
+            }
+            var config = new HashMap<>(kafkaProperties.buildProducerProperties());
+            config.put("bootstrap.servers", servers);
+            var factory = new DefaultKafkaProducerFactory<Object, Object>(config);
+            var template = new KafkaTemplate<>(factory);
+            var first = relay(template, topic, 2);
+            var second = relay(template, topic, 2);
+            try (var consumer = new KafkaConsumer<String, String>(Map.of(
+                    "bootstrap.servers", servers, "enable.auto.commit", false,
+                    "key.deserializer", StringDeserializer.class, "value.deserializer", StringDeserializer.class))) {
+                var partitions = consumer.partitionsFor(topic, Duration.ofSeconds(10)).stream()
+                        .map(p -> new org.apache.kafka.common.TopicPartition(topic, p.partition())).toList();
+                consumer.assign(partitions);
+                consumer.seekToBeginning(partitions);
+                first.start();
+                second.start();
+                await(() -> published(episode.opening()) && published(resolved));
+                var records = new java.util.ArrayList<org.apache.kafka.clients.consumer.ConsumerRecord<String, String>>();
+                await(() -> {
+                    consumer.poll(Duration.ofMillis(250)).forEach(records::add);
+                    return records.size() >= 2;
+                });
+                var json = JsonMapper.builder().build();
+                assertThat(records).hasSize(2);
+                assertThat(records.getFirst().partition()).isEqualTo(records.getLast().partition());
+                for (int index = 0; index < 2; index++) {
+                    var record = records.get(index);
+                    UUID id = index == 0 ? episode.opening() : resolved;
+                    assertThat(record.key()).isEqualTo(episode.tenant() + ":" + episode.service());
+                    assertThat(record.headers()).isEmpty();
+                    String stored = db.queryForObject("""
+                            select jsonb_build_object('eventId',event_id,'eventType',event_type,'schemaVersion',schema_version,
+                                'organizationId',organization_id,'aggregateType',aggregate_type,'aggregateId',aggregate_id,
+                                'occurredAt',to_char(occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                                'payload',payload)::text from alert_outbox where event_id=?
+                            """, String.class, id);
+                    var actual = json.readTree(record.value());
+                    var expected = json.readTree(stored);
+                    assertThat(java.time.Instant.parse(actual.get("occurredAt").asString()))
+                            .isEqualTo(java.time.Instant.parse(expected.get("occurredAt").asString()));
+                    for (String field : List.of("eventId", "eventType", "schemaVersion", "organizationId",
+                            "aggregateType", "aggregateId", "payload")) {
+                        if (field.equals("payload")) {
+                            // PostgreSQL JSON timestamp precision may differ. Compare the typed snapshot.
+                            Class<? extends AlertEvent.Payload> type = index == 0
+                                    ? AlertEvent.OpenedV1.class : AlertEvent.ResolvedV1.class;
+                            assertThat(json.treeToValue(actual.get(field), type))
+                                    .isEqualTo(json.treeToValue(expected.get(field), type));
+                        } else {
+                            assertThat(actual.get(field)).isEqualTo(expected.get(field));
+                        }
+                    }
+                }
+            } finally {
+                first.stop();
+                second.stop();
+                factory.destroy();
+            }
+        }
+    }
+
+    @Test
+    void boundedWorkersRetryAndLeaveAcknowledgedButUncompletedClaimsRecoverable() throws Exception {
+        Episode first = open(UUID.randomUUID());
+        Episode second = open(UUID.randomUUID());
+        @SuppressWarnings("unchecked")
+        KafkaTemplate<Object, Object> template = org.mockito.Mockito.mock(KafkaTemplate.class);
+        var sends = new java.util.concurrent.LinkedBlockingQueue<AlertEvent>();
+        var outcome = new java.util.concurrent.atomic.AtomicReference<>(
+                new CompletableFuture<org.springframework.kafka.support.SendResult<Object, Object>>());
+        org.mockito.Mockito.when(template.send(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> {
+                    var result = outcome.get();
+                    sends.add(invocation.getArgument(2));
+                    return result;
+                });
+        var relay = relay(template, "test.relay.lifecycle.v1", 1);
+        var completion = outcome.get();
+        try {
+            relay.start();
+            var sent = sends.poll(10, TimeUnit.SECONDS);
+            assertThat(sent).isNotNull();
+            UUID otherId = sent.eventId().equals(first.opening()) ? second.opening() : first.opening();
+            assertThat(sends.poll(250, TimeUnit.MILLISECONDS)).isNull();
+            assertThat(db.queryForObject("select attempts from alert_outbox where event_id=?", Integer.class, otherId))
+                    .isZero();
+            var delayed = new CompletableFuture<org.springframework.kafka.support.SendResult<Object, Object>>();
+            outcome.set(delayed);
+            completion.completeExceptionally(new org.apache.kafka.common.errors.TimeoutException());
+            var otherEvent = sends.poll(10, TimeUnit.SECONDS);
+            assertThat(otherEvent.eventId()).isEqualTo(otherId);
+            assertThat(db.queryForObject("select failure_category from alert_outbox where event_id=?", String.class,
+                    sent.eventId())).isEqualTo("TIMEOUT");
+            expire(otherId);
+            outcome.set(CompletableFuture.completedFuture(null));
+            delayed.complete(null);
+            await(() -> published(sent.eventId()) && published(otherId));
+            var retried = List.of(sends.poll(10, TimeUnit.SECONDS), sends.poll(10, TimeUnit.SECONDS));
+            assertThat(retried).containsExactlyInAnyOrder(sent, otherEvent);
+        } finally {
+            outcome.get().completeExceptionally(new IllegalStateException());
+            relay.stop();
+        }
+        assertThat(relay.isRunning()).isFalse();
+    }
+
+    private OutboxKafkaRelay relay(KafkaTemplate<Object, Object> template, String topic, int workers) {
+        return new OutboxKafkaRelay(processing, template, new AlertLifecycleKafka(topic, true),
+                kafkaProperties, settings, metrics, 20, workers, 30000);
+    }
+
+    private boolean published(UUID event) {
+        return "PUBLISHED".equals(db.queryForObject("select publication_status from alert_outbox where event_id=?",
+                String.class, event));
+    }
+
+    private static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (!condition.getAsBoolean()) {
+            assertThat(System.nanoTime()).as("operation finished before deadline").isLessThan(deadline);
+            Thread.sleep(25);
+        }
+    }
 
     @DynamicPropertySource
     static void isolate(DynamicPropertyRegistry registry) { useIsolatedSchema(registry, "outbox_processing"); }

@@ -1355,3 +1355,26 @@ with an unreachable broker. The disposable Kafka 4.1.1 test verified idempotent
 provisioning and both event types on the same partition without Java type headers.
 The local Compose topic retained its ID and requested configuration on rerun.
 `git diff --check` and provisioning script syntax checks passed.
+
+## Monitoring outbox-to-Kafka relay (OP-11.2)
+
+ADR 0031 enables the relay only with MONITORING_KAFKA_PRODUCER_ENABLED=true.
+Provision the lifecycle topic explicitly. The relay defaults to 1000 ms
+fixed-delay polling, four publisher slots and a 30000 ms shutdown budget.
+Each slot claims one event when available. The configured outbox batch size
+also caps the number of slots. Kafka acknowledgement precedes fenced database
+completion. The stored event ID and original envelope survive publication
+retries and expired claims.
+
+Capture remains independent of broker availability. Duplicate and late
+publication are possible after uncertain sends, stale leases or completion
+failures. Consumer deduplication, Incident consumption and retention remain
+deferred.
+
+Focused Monitoring Maven clean verify passed 116 tests (112 existing and four
+new) with zero failures, errors or skips using disposable PostgreSQL, Kafka
+4.1.1 and the packaged simulator. The broker test used two relay instances,
+verified the stored envelope and canonical key, and observed opening before
+resolution. Controlled failures covered retry, stale acknowledgements and
+completion failure followed by republication with the same ID.
+`git diff --check` passed.

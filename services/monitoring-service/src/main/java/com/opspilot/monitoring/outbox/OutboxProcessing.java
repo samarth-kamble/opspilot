@@ -83,6 +83,14 @@ public class OutboxProcessing {
         return List.copyOf(claims);
     }
 
+    public boolean hasPublicationTime(Claim claim, long requiredMs) {
+        return Boolean.TRUE.equals(tx.execute(status -> db.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM alert_outbox WHERE
+                """ + OWNED + """
+                AND lease_expires_at > clock_timestamp() + ? * interval '1 millisecond')
+                """, Boolean.class, claim.event().eventId(), claim.owner(), claim.fencingToken(), requiredMs)));
+    }
+
     /** Call only after the external publisher confirms success. */
     public boolean complete(UUID eventId, UUID owner, long fence) {
         return finish(eventId, owner, fence, null);
