@@ -26,6 +26,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "incident.kafka.consumer-enabled", havingValue = "true")
 class AlertInboxListener {
     private static final String METRIC = "incident.inbox.";
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AlertInboxListener.class);
     private final AlertLifecycleDecoder decoder;
     private final AlertEventInbox inbox;
     private final MeterRegistry metrics;
@@ -81,6 +82,7 @@ class AlertInboxListener {
                     try {
                         var outcome = inbox.ingest(validated, record.topic(), record.partition(), record.offset());
                         metrics.counter(METRIC + "durable", "outcome", outcome.name()).increment();
+                        LOG.debug("Inbox ingestion event_id={} outcome={}", validated.event().eventId(), outcome);
                         break;
                     } catch (InboxDeliveryFailure conflict) {
                         throw conflict;
@@ -111,6 +113,8 @@ class AlertInboxListener {
         } catch (InboxDeliveryFailure failure) {
             metrics.counter(METRIC + "failures", "category", failure.category().name()).increment();
             metrics.counter(METRIC + "stops").increment();
+            LOG.warn("Inbox ingestion event_id={} outcome=stopped failure_category={}",
+                    validated == null ? null : validated.event().eventId(), failure.category());
             throw failure;
         } finally {
             sample.stop(metrics.timer(METRIC + "ingestion.latency"));

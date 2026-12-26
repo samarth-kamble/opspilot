@@ -50,6 +50,22 @@ class MonitoringApiTests extends MonitoringPostgresTest {
     private static final RSAKey KEY = key();
     private static final AtomicInteger VALIDATION_STATUS = new AtomicInteger(204);
     private static final AtomicInteger VALIDATIONS = new AtomicInteger();
+    private static volatile String validationCorrelation;
+
+    @Test
+    void sendsValidatedCorrelationToIdentityAndReplacesInvalidIds() throws Exception {
+        String token = token("OWNER");
+        var accepted = request("GET", SERVICES, token, null, "X-Correlation-ID", "ops-test.request");
+        assertThat(accepted.statusCode()).isEqualTo(200);
+        assertThat(accepted.headers().firstValue("X-Correlation-ID")).contains("ops-test.request");
+        assertThat(validationCorrelation).isEqualTo("ops-test.request");
+
+        var replaced = request("GET", SERVICES, token, null, "X-Correlation-ID", "invalid id");
+        assertThat(replaced.statusCode()).isEqualTo(200);
+        String id = replaced.headers().firstValue("X-Correlation-ID").orElseThrow();
+        assertThat(UUID.fromString(id).toString()).isEqualTo(id);
+        assertThat(validationCorrelation).isEqualTo(id);
+    }
     private static final HttpServer IDENTITY = identity();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -600,6 +616,7 @@ class MonitoringApiTests extends MonitoringPostgresTest {
             server.createContext("/internal/v1/identity/sessions/validate", exchange -> {
                 try (exchange) {
                     VALIDATIONS.incrementAndGet();
+                    validationCorrelation = exchange.getRequestHeaders().getFirst("X-Correlation-ID");
                     String authorization = exchange.getRequestHeaders().getFirst("Authorization");
                     boolean permitted = "POST".equals(exchange.getRequestMethod())
                             && SERVICE_CREDENTIAL.equals(exchange.getRequestHeaders().getFirst("X-OpsPilot-Service-Credential"))

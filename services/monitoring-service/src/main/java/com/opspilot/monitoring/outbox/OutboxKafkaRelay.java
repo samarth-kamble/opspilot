@@ -143,6 +143,7 @@ public class OutboxKafkaRelay implements SmartLifecycle {
         } catch (ExecutionException | TimeoutException | RuntimeException failure) {
             Failure category = classify(failure);
             metrics.counter(METRIC + "publication.failures", "category", category.name()).increment();
+            LOG.warn("Outbox publication event_id={} outcome=failed failure_category={}", event.eventId(), category);
             processing.fail(event.eventId(), claim.owner(), claim.fencingToken(), category);
             return;
         } finally {
@@ -150,12 +151,13 @@ public class OutboxKafkaRelay implements SmartLifecycle {
             sample.stop(latency);
         }
         metrics.counter(METRIC + "acknowledged").increment();
+        LOG.debug("Outbox publication event_id={} outcome=acknowledged", event.eventId());
         try {
             // A stale result is counted by OutboxProcessing. The row remains recoverable.
             processing.complete(event.eventId(), claim.owner(), claim.fencingToken());
         } catch (RuntimeException failure) {
             metrics.counter(METRIC + "database.failures", "operation", "complete").increment();
-            LOG.warn("Kafka acknowledged an outbox publication but database completion failed.");
+            LOG.warn("Outbox completion event_id={} outcome=database_failure", event.eventId());
         }
     }
 

@@ -52,6 +52,25 @@ class OutboxProcessingTests extends MonitoringPostgresTest {
     @Autowired TransactionTemplate tx;
     @Autowired MeterRegistry metrics;
 
+    @Autowired com.opspilot.resilience.OperationalSamples samples;
+
+    @Test
+    void samplesDueAgeAndDistinguishesNoDueChecks() {
+        samples.refresh();
+        assertThat(metrics.get("monitoring.scheduler.due.delay.seconds").gauge().value()).isZero();
+        var episode = open(UUID.randomUUID());
+        db.update("UPDATE health_check_configs SET next_check_at=clock_timestamp()-interval '2 minutes' WHERE service_id=?",
+                episode.service());
+        samples.refresh();
+        assertThat(metrics.get("monitoring.scheduler.due.delay.seconds").gauge().value()).isBetween(119.0, 125.0);
+        assertThat(metrics.get("monitoring.outbox.pending.age.seconds").gauge().value()).isFinite();
+        assertThat(metrics.get("monitoring.outbox.claims.expired").gauge().value()).isZero();
+        var claim = processing.claim(owner).getFirst();
+        expire(claim.event().eventId());
+        samples.refresh();
+        assertThat(metrics.get("monitoring.outbox.claims.expired").gauge().value()).isEqualTo(1);
+    }
+
     final UUID owner = UUID.randomUUID();
     final UUID other = UUID.randomUUID();
 

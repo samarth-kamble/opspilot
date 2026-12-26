@@ -28,6 +28,90 @@ class InboxBusinessProcessorTests extends IncidentPostgresTest {
     @Autowired org.springframework.transaction.support.TransactionTemplate transaction;
     @Autowired ApplicationContext context;
 
+    @Autowired com.opspilot.resilience.OperationalSamples samples;
+    @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
+
+    @Test
+    void quarantinesAfterThresholdBlocksResolutionAndAuditsOneConcurrentRequeue() throws Exception {
+        var guarded = new InboxBusinessProcessor(db, decoder,
+                context.getBean(com.opspilot.incident.alert.service.AlertCorrelation.class),
+                context.getBean(com.opspilot.incident.alert.repository.IncidentAlertRepository.class),
+                context.getBean(com.opspilot.incident.incident.repository.IncidentRepository.class),
+                context.getBean(com.opspilot.incident.timeline.repository.TimelineEntryRepository.class),
+                new InboxProcessingSettings(1000, 25, 1000, 60000, true, 2), metrics,
+                context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        UUID episode = UUID.randomUUID();
+        UUID opening = ingest(tenant, service, episode, true, "HIGH");
+        UUID resolution = ingest(tenant, service, episode, false, "SERVICE_RECOVERED");
+        UUID unrelated = ingest(tenant, UUID.randomUUID(), UUID.randomUUID(), true, "LOW");
+        db.execute("ALTER TABLE alert_event_inbox ADD CONSTRAINT test_quarantine_failure CHECK "
+                + "(event_id <> '" + opening + "' OR processing_status <> 'PROCESSED')");
+        try {
+            while (guarded.processOne()) { }
+            assertThat(state(opening)).isEqualTo("PENDING");
+            assertThat(state(resolution)).isEqualTo("PENDING");
+            assertThat(state(unrelated)).isEqualTo("PROCESSED");
+            makeDue(opening);
+            while (guarded.processOne()) { }
+            assertThat(state(opening)).isEqualTo("QUARANTINED");
+            assertThat(state(resolution)).isEqualTo("PENDING");
+            assertThat(severity()).containsExactly("LOW");
+            samples.refresh();
+            assertThat(metrics.get("incident.inbox.quarantine.backlog").gauge().value()).isEqualTo(1);
+            assertThat(metrics.get("incident.inbox.processing.retry.backlog").gauge().value()).isZero();
+        } finally {
+            db.execute("ALTER TABLE alert_event_inbox DROP CONSTRAINT test_quarantine_failure");
+        }
+        var stamp = db.queryForObject("SELECT quarantined_at FROM alert_event_inbox WHERE event_id=?",
+                java.time.OffsetDateTime.class, opening);
+        assertThat(requeue(opening, UUID.randomUUID(), stamp)).isFalse();
+        assertThat(requeue(opening, tenant, stamp.minusSeconds(1))).isFalse();
+        assertThat(db.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_proc p, LATERAL aclexplode(p.proacl) a
+                    WHERE p.oid='requeue_quarantined_alert_event(uuid,uuid,text,timestamptz,text)'::regprocedure
+                        AND a.grantee=0 AND a.privilege_type='EXECUTE')
+                """, Boolean.class)).isFalse();
+        try (var operators = Executors.newFixedThreadPool(2)) {
+            var first = operators.submit(() -> requeue(opening, tenant, stamp));
+            var second = operators.submit(() -> requeue(opening, tenant, stamp));
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(state(opening)).isEqualTo("PENDING");
+        assertThat(db.queryForObject("SELECT attempts FROM alert_event_inbox WHERE event_id=?", Integer.class, opening))
+                .isZero();
+        assertThat(db.queryForList("""
+                SELECT action FROM alert_event_inbox_recovery_audit WHERE event_id=? ORDER BY audit_id
+                """, String.class, opening)).containsExactly("QUARANTINED", "REQUEUED");
+        assertThat(db.queryForMap("""
+                SELECT operator_reason, database_actor::text, attempts FROM alert_event_inbox_recovery_audit
+                WHERE event_id=? AND action='REQUEUED'
+                """, opening)).containsEntry("operator_reason", "Corrected processing dependency")
+                .containsEntry("database_actor", db.queryForObject("SELECT session_user", String.class))
+                .containsEntry("attempts", 2);
+        drain();
+        assertThat(disposition(opening)).isEqualTo("CREATED");
+        assertThat(disposition(resolution)).isEqualTo("RESOLUTION_RECORDED");
+        assertThat(requeue(opening, tenant, stamp)).isFalse();
+        assertThatThrownBy(() -> db.update("UPDATE alert_event_inbox SET attempts=0 WHERE event_id=?", opening))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    }
+
+    private boolean requeue(UUID event, UUID organization, java.time.OffsetDateTime stamp) {
+        return Boolean.TRUE.equals(db.queryForObject(
+                "SELECT requeue_quarantined_alert_event(?, ?, 'QUARANTINED', ?, ?)", Boolean.class,
+                event, organization, stamp, "Corrected processing dependency"));
+    }
+
+    private String state(UUID event) {
+        return db.queryForObject("SELECT processing_status FROM alert_event_inbox WHERE event_id=?", String.class, event);
+    }
+
+    private void makeDue(UUID event) {
+        db.update("UPDATE alert_event_inbox SET next_attempt_at=clock_timestamp() WHERE event_id=?", event);
+    }
+
     private final UUID tenant = UUID.randomUUID();
     private final UUID service = UUID.randomUUID();
     private final JsonMapper json = JsonMapper.builder().build();

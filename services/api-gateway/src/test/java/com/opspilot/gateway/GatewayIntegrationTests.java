@@ -100,9 +100,6 @@ class GatewayIntegrationTests extends GatewayTestSupport {
     @Test void bodiesHeadersAndCorrelationAreBounded() throws Exception {
         assertThat(request("POST", "/api/v1/auth/register", "x".repeat(1025)).statusCode()).isEqualTo(413);
         assertThat(request("POST", "/api/v1/auth/register", "{}", "X-Large", "x".repeat(4500)).statusCode()).isEqualTo(431);
-        var response = request("GET", "/actuator/health", null, "X-Correlation-ID", "bad id");
-        assertThat(response.statusCode()).isEqualTo(400); assertThat(response.headers().firstValue("Content-Type").orElseThrow()).contains("application/problem+json");
-        assertThat(response.body()).contains("correlationId");
     }
     @Test void publicJwksOauthAndUserLimitsReturnRetryAfter() throws Exception {
         for (int i = 0; i < 4; i++) assertThat(request("POST", "/api/v1/auth/login", "{}").statusCode()).isEqualTo(200);

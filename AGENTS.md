@@ -1477,3 +1477,31 @@ opening and half-open recovery, failure isolation, open-session denial and
 reactive capacity release. Existing timeout, no-replay, rate-limit and
 ProblemDetail tests passed. `git diff --check` passed. The full OP-11.5
 simulator workflow was not rerun.
+
+## Operational recovery and observability (OP-12.2)
+
+ADR 0036 and the event pipeline recovery runbook describe the correlation
+header, event identifiers, sampled metrics and guarded quarantine recovery.
+Gateway and downstream filters replace invalid correlation identifiers and
+scope logging context to each callback or servlet request. Monitoring V10
+and Incident V6 index bounded backlog measurements. OPERATIONS_SAMPLE_MS
+defaults to 30000. Empty samples are zero and unavailable samples are NaN.
+Consumer state distinguishes disabled, stopped and running. Existing Kafka
+client meters supply local lag without an AdminClient polling loop.
+
+Incident inbox quarantine defaults to disabled. Enable it with
+INCIDENT_INBOX_QUARANTINE_ENABLED and set INCIDENT_INBOX_QUARANTINE_ATTEMPTS
+(default 10). Quarantined openings still block matching resolutions. The
+restricted requeue function verifies tenant, event, state and quarantine
+timestamp and requires an operator reason. It preserves the original
+receipt and audits both transitions. Upgrade all processors before enabling
+quarantine. Health probe semantics and Actuator exposure are unchanged.
+
+Focused verification passed 38 Gateway, 121 Monitoring and 52 Incident tests
+with zero failures, errors or skips in the final affected-module results.
+Disposable PostgreSQL verified sampled ages, failure isolation, quarantine,
+opening dependencies, guarded concurrent requeue, audit evidence and
+completed-row immutability. Disposable Kafka verified listener state and
+local lag sampling. Disabled Kafka startup and health regressions passed.
+`git diff --check` passed. The full simulator workflow and frontend suites
+were not repeated.

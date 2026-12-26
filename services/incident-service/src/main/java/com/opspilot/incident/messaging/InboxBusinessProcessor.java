@@ -98,6 +98,7 @@ class InboxBusinessProcessor {
             return scheduleRetry(work, category);
         }
         if (effect == null) return false;
+        LOG.debug("Inbox business event_id={} outcome={}", selected.get().id(), effect.disposition());
         metrics.counter(METRIC + "processed", "disposition", effect.disposition().name()).increment();
         if (effect.escalated()) metrics.counter(METRIC + "escalations").increment();
         return true;
@@ -111,7 +112,7 @@ class InboxBusinessProcessor {
                   AND (e.event_type='ALERT_OPENED' OR NOT EXISTS (
                       SELECT 1 FROM alert_event_inbox opening
                       WHERE opening.organization_id=e.organization_id AND opening.alert_id=e.alert_id
-                        AND opening.event_type='ALERT_OPENED' AND opening.processing_status='PENDING'
+                        AND opening.event_type='ALERT_OPENED' AND opening.processing_status IN ('PENDING','QUARANTINED')
                   ))
                 ORDER BY e.next_attempt_at, e.received_at, e.event_id
                 LIMIT 1 FOR UPDATE OF e SKIP LOCKED
@@ -161,9 +162,27 @@ class InboxBusinessProcessor {
         return Disposition.RESOLUTION_RECORDED;
     }
 
+    private int quarantine(Work work, Failure category) {
+        return db.update("""
+                WITH changed AS (
+                    UPDATE alert_event_inbox SET processing_status='QUARANTINED', quarantined_at=clock_timestamp(),
+                        attempts=least(attempts::bigint+1,2147483647), failure_category=?
+                    WHERE event_id IN (
+                        SELECT event_id FROM alert_event_inbox WHERE event_id=? AND processing_status='PENDING'
+                            AND attempts=? AND next_attempt_at <= statement_timestamp() FOR UPDATE SKIP LOCKED
+                    )
+                    RETURNING event_id, organization_id, quarantined_at, attempts, failure_category
+                )
+                INSERT INTO alert_event_inbox_recovery_audit
+                    (event_id, organization_id, action, quarantined_at, attempts, failure_category)
+                SELECT event_id, organization_id, 'QUARANTINED', quarantined_at, attempts, failure_category FROM changed
+                """, category.name(), work.id(), work.attempts());
+    }
+
     private boolean scheduleRetry(Work work, Failure category) {
         try {
-            Integer updated = transaction.execute(status -> db.update("""
+            boolean quarantine = settings.quarantineEnabled() && work.attempts() >= settings.quarantineAttempts() - 1;
+            Integer updated = transaction.execute(status -> quarantine ? quarantine(work, category) : db.update("""
                     UPDATE alert_event_inbox SET attempts=least(attempts::bigint+1,2147483647), failure_category=?,
                         next_attempt_at=clock_timestamp()+?*interval '1 millisecond'
                     WHERE event_id IN (
@@ -172,10 +191,14 @@ class InboxBusinessProcessor {
                         FOR UPDATE SKIP LOCKED
                     )
                     """, category.name(), settings.retryDelay(work.attempts()), work.id(), work.attempts()));
-            if (updated != null && updated == 1) metrics.counter(METRIC + "retries").increment();
+            if (updated != null && updated == 1) {
+                metrics.counter(METRIC + (quarantine ? "quarantined" : "retries")).increment();
+                if (quarantine) LOG.warn("Inbox business event_id={} outcome=quarantined failure_category={}", work.id(), category);
+                else LOG.debug("Inbox business event_id={} outcome=retry failure_category={}", work.id(), category);
+            }
             return true;
         } catch (RuntimeException failure) {
-            LOG.warn("Incident inbox retry scheduling failed. The event remains pending.");
+            LOG.warn("Inbox recovery bookkeeping failed event_id={} outcome=pending", work.id());
             metrics.counter(METRIC + "retry.failures").increment();
             return false;
         }

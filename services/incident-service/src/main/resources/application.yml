@@ -74,6 +74,8 @@ incident:
     batch-size: ${INCIDENT_INBOX_BATCH_SIZE:25}
     retry-initial-ms: ${INCIDENT_INBOX_RETRY_INITIAL_MS:1000}
     retry-max-ms: ${INCIDENT_INBOX_RETRY_MAX_MS:60000}
+    quarantine-enabled: ${INCIDENT_INBOX_QUARANTINE_ENABLED:false}
+    quarantine-attempts: ${INCIDENT_INBOX_QUARANTINE_ATTEMPTS:10}
   kafka:
     topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
     consumer-enabled: ${INCIDENT_KAFKA_CONSUMER_ENABLED:false}
@@ -90,6 +92,8 @@ incident:
     service-token: ${IDENTITY_INCIDENT_SERVICE_TOKEN:}
 
 opspilot:
+  operations:
+    sample-ms: ${OPERATIONS_SAMPLE_MS:30000}
   http-resilience:
     window: ${HTTP_RESILIENCE_WINDOW:20}
     min-calls: ${HTTP_RESILIENCE_MIN_CALLS:10}

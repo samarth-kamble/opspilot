@@ -157,6 +157,8 @@ public final class HttpResilience {
         /** Keep capacity through body consumption and close, including streaming read failures. */
         public ClientHttpRequestInterceptor interceptor() {
             return (request, body, execution) -> {
+                var correlation = org.slf4j.MDC.get(CorrelationIds.LOG_KEY);
+                if (correlation != null) request.getHeaders().set(CorrelationIds.HEADER, correlation);
                 var permit = acquire();
                 try {
                     var response = execution.execute(request, body);

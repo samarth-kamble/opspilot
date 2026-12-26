@@ -73,6 +73,7 @@ class AlertInboxTests extends IncidentPostgresTest {
     @Autowired InboxBusinessProcessor processor;
     @Autowired AlertLifecycleDecoder decoder;
     @Autowired MeterRegistry metrics;
+    @Autowired com.opspilot.resilience.OperationalSamples samples;
     @Autowired KafkaListenerEndpointRegistry registry;
     @Autowired InboxRecoverySettings recovery;
     @Autowired AlertLifecycleKafka lifecycle;
@@ -137,6 +138,9 @@ class AlertInboxTests extends IncidentPostgresTest {
             send(producer, opened.replace("HIGH", "LOW"));
             send(producer, opened);
             await(() -> offset(admin) == 8);
+            samples.refresh();
+            assertThat(metrics.get("incident.inbox.consumer.state").gauge().value()).isEqualTo(2);
+            assertThat(metrics.get("incident.inbox.consumer.lag.max").gauge().value()).isFinite();
             assertThat(db.queryForObject("SELECT kafka_offset FROM alert_event_inbox WHERE event_id=?",
                     Long.class, openingId)).isEqualTo(1);
 
@@ -198,6 +202,8 @@ class AlertInboxTests extends IncidentPostgresTest {
                 send(producer, withNewId(opened, openingId));
                 await(() -> !listener.isRunning());
                 assertThat(offset(admin)).isEqualTo(9);
+                samples.refresh();
+                assertThat(metrics.get("incident.inbox.consumer.state").gauge().value()).isEqualTo(1);
                 assertThat(metrics.counter("incident.inbox.retries.exhausted").count()).isGreaterThan(0);
             } finally {
                 db.execute("DROP TRIGGER test_inbox_transient ON alert_event_inbox");

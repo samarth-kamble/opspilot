@@ -97,6 +97,8 @@ management:
         enabled: true
 
 opspilot:
+  operations:
+    sample-ms: ${OPERATIONS_SAMPLE_MS:30000}
   http-resilience:
     window: ${HTTP_RESILIENCE_WINDOW:20}
     min-calls: ${HTTP_RESILIENCE_MIN_CALLS:10}

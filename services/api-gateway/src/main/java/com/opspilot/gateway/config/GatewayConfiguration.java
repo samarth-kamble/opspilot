@@ -1,6 +1,8 @@
 package com.opspilot.gateway.config;
 
 import com.opspilot.resilience.HttpResilience.Operation;
+import com.opspilot.resilience.CorrelationIds;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -87,13 +89,17 @@ public class GatewayConfiguration {
 
     @Bean
     ReactiveJwtDecoder jwtDecoder(GatewayProperties p, WebClient client, GatewayHttpResilience resilience) {
-        var jwks = client.mutate().filter((request, next) -> resilience.call(Operation.IDENTITY_JWKS, permit ->
-                next.exchange(request).flatMap(response -> response.bodyToMono(byte[].class)
+        var jwks = client.mutate().filter((request, next) -> Mono.deferContextual(context -> {
+            String id = context.getOrDefault(CorrelationIds.HEADER, CorrelationIds.resolve(List.of()));
+            var correlated = ClientRequest.from(request).header(CorrelationIds.HEADER, id).build();
+            return resilience.call(Operation.IDENTITY_JWKS, permit ->
+                next.exchange(correlated).flatMap(response -> response.bodyToMono(byte[].class)
                         .defaultIfEmpty(new byte[0]).map(bytes -> {
                             permit.status(response.statusCode().value());
                             return response.mutate().body(reactor.core.publisher.Flux.just(
                                     DefaultDataBufferFactory.sharedInstance.wrap(bytes))).build();
-                        })).timeout(Duration.ofMillis(p.validationTimeoutMs())))).build();
+                        })).timeout(Duration.ofMillis(p.validationTimeoutMs())));
+        })).build();
         var decoder = NimbusReactiveJwtDecoder.withJwkSetUri(p.jwksUrl().toString())
                 .jwsAlgorithm(SignatureAlgorithm.RS256).webClient(jwks).build();
         OAuth2TokenValidator<Jwt> claims = jwt -> {

@@ -3,6 +3,8 @@ package com.opspilot.gateway.security;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import com.opspilot.gateway.config.GatewayProperties;
+import com.opspilot.resilience.CorrelationIds;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.*;
@@ -16,6 +18,7 @@ import reactor.core.publisher.*;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class GatewayIngressFilter implements WebFilter {
+    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(GatewayIngressFilter.class);
     private final GatewayProperties properties;
     private final GatewayRoutes routes;
     private final GatewayRateLimiter limiter;
@@ -24,13 +27,25 @@ public class GatewayIngressFilter implements WebFilter {
         this.properties=properties;this.routes=routes;this.limiter=limiter;this.problems=problems;
     }
     @Override public Mono<Void> filter(ServerWebExchange original,WebFilterChain chain){
-        return Mono.defer(()->apply(original,chain)).onErrorResume(GatewayFailure.class,e->problems.write(original,e.status,e.getMessage(),e.retryAfter));
+        return Mono.defer(() -> {
+            String id = CorrelationIds.resolve(original.getRequest().getHeaders().getOrEmpty(CorrelationIds.HEADER));
+            original.getAttributes().put(GatewayProblems.CORRELATION, id);
+            original.getResponse().beforeCommit(() -> {
+                original.getResponse().getHeaders().set(CorrelationIds.HEADER, id);
+                return Mono.empty();
+            });
+            return Mono.defer(() -> apply(original, chain, id))
+                    .onErrorResume(GatewayFailure.class, e -> problems.write(original, e.status, e.getMessage(), e.retryAfter))
+                    .contextWrite(context -> context.put(CorrelationIds.HEADER, id))
+                    .doFinally(signal -> {
+                        try (var ignored = CorrelationIds.bind(id)) {
+                            LOG.debug("Gateway exchange outcome={} status={}", signal, original.getResponse().getStatusCode());
+                        }
+                    });
+        });
     }
-    private Mono<Void> apply(ServerWebExchange original,WebFilterChain chain){
+    private Mono<Void> apply(ServerWebExchange original, WebFilterChain chain, String id){
         var req=original.getRequest();var headers=req.getHeaders();
-        var ids=headers.getOrEmpty("X-Correlation-ID");String id=ids.isEmpty()?UUID.randomUUID().toString():ids.getFirst();
-        if(ids.size()>1||!id.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"))throw new GatewayFailure(400,"Invalid correlation ID.");
-        original.getAttributes().put(GatewayProblems.CORRELATION,id);original.getResponse().getHeaders().set("X-Correlation-ID",id);
         int size=headers.headerSet().stream().mapToInt(e->e.getKey().length()+e.getValue().stream().mapToInt(v->v.getBytes(StandardCharsets.UTF_8).length).sum()).sum();
         if(size>properties.headerBytes())throw new GatewayFailure(431,"Request headers exceed the configured limit.");
         String path=req.getURI().getRawPath(),lower=path.toLowerCase(Locale.ROOT);
@@ -71,7 +86,7 @@ public class GatewayIngressFilter implements WebFilter {
         var clean=req.mutate().headers(h->{
             for(String name:new ArrayList<>(h.headerNames()))if(spoofable(name))h.remove(name);
             if(cookie)h.remove(HttpHeaders.AUTHORIZATION);
-            h.set("X-Correlation-ID",id);
+            h.set(CorrelationIds.HEADER,id);
         }).build();
         var exchange=original.mutate().request(clean).build();
         Mono<Void> limit=Mono.empty();String ip=clientIp(exchange);
