@@ -1,0 +1,18 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000001",
+  "eventType": "ALERT_OPENED",
+  "schemaVersion": 1,
+  "organizationId": "00000000-0000-4000-8000-000000000003",
+  "aggregateType": "ALERT",
+  "aggregateId": "00000000-0000-4000-8000-000000000004",
+  "occurredAt": "2026-12-20T10:00:00Z",
+  "payload": {
+    "alertId": "00000000-0000-4000-8000-000000000004",
+    "serviceId": "00000000-0000-4000-8000-000000000005",
+    "severity": "HIGH",
+    "source": "HEALTH_CHECK",
+    "firstSeenAt": "2026-12-20T10:00:00Z",
+    "title": "Service unavailable",
+    "openingType": "SERVICE_DOWN"
+  }
+}

@@ -1336,3 +1336,22 @@ and consumer idempotency. Database fencing cannot stop an in-flight send.
 Focused Monitoring Maven clean verify passed 110 tests (101 existing and
 nine new) with zero failures, errors or skips using disposable PostgreSQL
 and the existing packaged simulator. git diff --check passed.
+
+## Kafka foundation (OP-11.1)
+
+ADR 0030 defines the v1 alert lifecycle wire contract and shared JSON examples.
+Use the existing Kafka 4.1.1 KRaft broker and explicitly provision the topic
+with `sh infrastructure/docker/kafka/provision-alert-lifecycle.sh`. The default
+topic uses three partitions and seven-day delete retention. Host bootstrap
+defaults to localhost:9092. Keys pair the organization and service UUIDs.
+Monitoring prepares JSON production without type headers. Incident prepares
+byte-array consumption with manual offset acknowledgement. Both delivery
+flags default to false. The relay, listener, deduplication and production
+Kafka security configuration remain future work.
+
+Focused Maven clean verify passed 112 Monitoring and 37 Incident tests with
+zero failures, errors or skips. Both services passed health and readiness checks
+with an unreachable broker. The disposable Kafka 4.1.1 test verified idempotent
+provisioning and both event types on the same partition without Java type headers.
+The local Compose topic retained its ID and requested configuration on rerun.
+`git diff --check` and provisioning script syntax checks passed.

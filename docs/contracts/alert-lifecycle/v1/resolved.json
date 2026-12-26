@@ -1,0 +1,19 @@
+{
+  "eventId": "00000000-0000-4000-8000-000000000002",
+  "eventType": "ALERT_RESOLVED",
+  "schemaVersion": 1,
+  "organizationId": "00000000-0000-4000-8000-000000000003",
+  "aggregateType": "ALERT",
+  "aggregateId": "00000000-0000-4000-8000-000000000004",
+  "occurredAt": "2026-12-20T10:04:00Z",
+  "payload": {
+    "alertId": "00000000-0000-4000-8000-000000000004",
+    "serviceId": "00000000-0000-4000-8000-000000000005",
+    "severity": "HIGH",
+    "source": "HEALTH_CHECK",
+    "firstSeenAt": "2026-12-20T10:00:00Z",
+    "lastSeenAt": "2026-12-20T10:03:00Z",
+    "resolvedAt": "2026-12-20T10:04:00Z",
+    "resolutionReason": "SERVICE_RECOVERED"
+  }
+}

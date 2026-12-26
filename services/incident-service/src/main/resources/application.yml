@@ -1,4 +1,22 @@
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      auto-create: false
+    listener:
+      auto-startup: false
+      ack-mode: manual_immediate
+      poll-timeout: 1s
+    consumer:
+      group-id: ${INCIDENT_KAFKA_GROUP_ID:opspilot-incident-alert-lifecycle-v1}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 25
+      properties:
+        "[max.poll.interval.ms]": 60000
+        "[allow.auto.create.topics]": false
   jackson:
     deserialization:
       fail-on-unknown-properties: true
@@ -38,6 +56,9 @@ management:
         enabled: true
 
 incident:
+  kafka:
+    topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
+    consumer-enabled: ${INCIDENT_KAFKA_CONSUMER_ENABLED:false}
   monitoring-url: ${INCIDENT_MONITORING_URL:http://localhost:8082}
   identity:
     base-url: ${INCIDENT_IDENTITY_URL:http://localhost:8081}

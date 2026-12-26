@@ -1,4 +1,22 @@
 spring:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    admin:
+      auto-create: false
+    listener:
+      auto-startup: false
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      acks: all
+      retries: 10
+      properties:
+        "[spring.json.add.type.headers]": false
+        "[enable.idempotence]": true
+        "[max.in.flight.requests.per.connection]": 5
+        "[request.timeout.ms]": 5000
+        "[delivery.timeout.ms]": 15000
+        "[max.block.ms]": 5000
   application:
     name: monitoring-service
   jackson:
@@ -19,6 +37,9 @@ spring:
     clean-disabled: true
 
 monitoring:
+  kafka:
+    topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
+    producer-enabled: ${MONITORING_KAFKA_PRODUCER_ENABLED:false}
   outbox:
     batch-size: ${MONITORING_OUTBOX_BATCH_SIZE:25}
     lease-seconds: ${MONITORING_OUTBOX_LEASE_SECONDS:30}

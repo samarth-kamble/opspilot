@@ -6,17 +6,49 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
+import com.opspilot.incident.messaging.AlertLifecycleKafka;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@TestPropertySource(properties = "spring.kafka.bootstrap-servers=127.0.0.1:1")
 class IncidentServiceApplicationTests extends IncidentPostgresTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private KafkaProperties kafka;
+
+    @Autowired
+    private AlertLifecycleKafka lifecycle;
+
+    @Test
+    void messagingDefaultsOffAndRejectsInvalidSettings() {
+        assertThat(lifecycle.enabled()).isFalse();
+        assertThat(lifecycle.topic()).isEqualTo("opspilot.alert.lifecycle.v1");
+        assertThat(kafka.getAdmin().isAutoCreate()).isFalse();
+        assertThat(kafka.getListener().isAutoStartup()).isFalse();
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+                .isThrownBy(() -> new AlertLifecycleKafka("invalid topic", false));
+        var invalid = new KafkaProperties();
+        invalid.setBootstrapServers(java.util.List.of("localhost:99999"));
+        org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+                .isThrownBy(() -> new AlertLifecycleKafka(lifecycle.topic(), true, invalid));
+        var config = kafka.buildConsumerProperties();
+        assertThat(config.get("group.id")).isEqualTo("opspilot-incident-alert-lifecycle-v1");
+        assertThat(config.get("enable.auto.commit")).isEqualTo(false);
+        assertThat(config.get("auto.offset.reset")).isEqualTo("earliest");
+        assertThat(config.get("allow.auto.create.topics")).isEqualTo("false");
+        assertThat(config.get("value.deserializer")).isEqualTo(
+                org.apache.kafka.common.serialization.ByteArrayDeserializer.class);
+    }
 
     @Test
     void exposesHealthAndProbesWithoutExposingEnvironment() throws Exception {
