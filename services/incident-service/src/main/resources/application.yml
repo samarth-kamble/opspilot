@@ -15,7 +15,7 @@ spring:
       auto-offset-reset: earliest
       max-poll-records: 25
       properties:
-        "[max.poll.interval.ms]": 60000
+        "[max.poll.interval.ms]": 180000
         "[allow.auto.create.topics]": false
   jackson:
     deserialization:

@@ -1378,3 +1378,28 @@ verified the stored envelope and canonical key, and observed opening before
 resolution. Controlled failures covered retry, stale acknowledgements and
 completion failure followed by republication with the same ID.
 `git diff --check` passed.
+
+## Incident Kafka transactional inbox (OP-11.3)
+
+ADR 0032 and Flyway V4 add the Incident-owned alert_event_inbox.
+Set INCIDENT_KAFKA_CONSUMER_ENABLED=true to subscribe to the existing
+lifecycle topic and group. Consumption defaults to disabled. The listener
+validates v1 JSON and the tenant/service key before writing the original
+envelope and first Kafka receipt metadata. A matching event-ID replay
+keeps the first receipt. Conflicting content stops ingestion.
+
+A short database transaction commits before the listener acknowledges
+the offset synchronously. Failed deliveries stop this listener without
+advancing past the failed record. Recover through Kafka replay after
+addressing the failure. A poison record can block a partition until
+operational recovery or a durable dead-letter policy is available.
+Receipt leaves records PENDING. Incident creation, correlation and
+other business processing remain deferred to OP-11.4.
+
+Focused Incident Maven clean verify passed 42 tests (37 existing and five
+new) with zero failures, errors or skips. Disposable PostgreSQL and Kafka
+4.1.1 verified the V3 upgrade, concurrent deduplication, original receipt
+preservation and committed offsets stopping at the malformed record.
+Controlled failures verified rollback before acknowledgement and safe
+replay after acknowledgement failure. Disabled startup and health tests
+with an unreachable broker passed. `git diff --check` passed.
