@@ -1,5 +1,8 @@
 package com.opspilot.incident.security;
 
+import com.opspilot.resilience.HttpResilience;
+import com.opspilot.resilience.HttpResilience.Operation;
+
 import java.util.UUID;
 
 import com.opspilot.incident.config.IdentityAuthorizationProperties;
@@ -16,9 +19,10 @@ public class AssigneeValidator {
     private final IdentityAuthorizationProperties properties;
     private final RestClient identity;
 
-    public AssigneeValidator(IdentityAuthorizationProperties properties, JdkClientHttpRequestFactory factory) {
+    public AssigneeValidator(IdentityAuthorizationProperties properties, JdkClientHttpRequestFactory factory, HttpResilience resilience) {
         this.properties = properties;
-        identity = RestClient.builder().requestFactory(factory).build();
+        identity = RestClient.builder().requestFactory(factory)
+                .requestInterceptor(resilience.boundary(Operation.IDENTITY_ASSIGNEE).interceptor()).build();
     }
 
     public void requireEligible(Jwt caller, UUID userId) {

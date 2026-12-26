@@ -95,3 +95,13 @@ management:
       show-details: never
       probes:
         enabled: true
+
+opspilot:
+  http-resilience:
+    window: ${HTTP_RESILIENCE_WINDOW:20}
+    min-calls: ${HTTP_RESILIENCE_MIN_CALLS:10}
+    failure-percent: ${HTTP_RESILIENCE_FAILURE_PERCENT:50}
+    open-ms: ${HTTP_RESILIENCE_OPEN_MS:30000}
+    half-open-calls: ${HTTP_RESILIENCE_HALF_OPEN_CALLS:3}
+    security-capacity: ${HTTP_RESILIENCE_SECURITY_CAPACITY:32}
+    operation-capacity: ${HTTP_RESILIENCE_OPERATION_CAPACITY:48}

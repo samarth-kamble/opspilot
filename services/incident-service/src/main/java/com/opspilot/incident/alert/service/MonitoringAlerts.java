@@ -1,5 +1,8 @@
 package com.opspilot.incident.alert.service;
 
+import com.opspilot.resilience.HttpResilience;
+import com.opspilot.resilience.HttpResilience.Operation;
+
 import java.net.URI;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +29,7 @@ class MonitoringAlerts {
     private final boolean secure;
 
     MonitoringAlerts(@Value("${incident.monitoring-url}") URI origin, Environment environment,
-            JdkClientHttpRequestFactory factory, ObjectMapper json) {
+            JdkClientHttpRequestFactory factory, ObjectMapper json, HttpResilience resilience) {
         if (origin.getHost() == null || origin.getRawUserInfo() != null || origin.getRawQuery() != null
                 || origin.getRawFragment() != null || !origin.getRawPath().matches("/?")
                 || !Set.of("https", "http").contains(origin.getScheme())) {
@@ -35,7 +38,8 @@ class MonitoringAlerts {
         this.origin = origin;
         this.secure = "https".equals(origin.getScheme()) || (environment.matchesProfiles("local-dev")
                 && Set.of("localhost", "127.0.0.1", "[::1]").contains(origin.getHost()));
-        this.client = RestClient.builder().requestFactory(factory).build();
+        this.client = RestClient.builder().requestFactory(factory)
+                .requestInterceptor(resilience.boundary(Operation.MONITORING_ALERT).interceptor()).build();
         this.json = json;
     }
 

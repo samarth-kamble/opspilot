@@ -56,6 +56,23 @@ class MonitoringApiTests extends MonitoringPostgresTest {
     @LocalServerPort private int port;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
+
+    @Test
+    @org.springframework.test.annotation.DirtiesContext(methodMode = org.springframework.test.annotation.DirtiesContext.MethodMode.AFTER_METHOD)
+    void openIdentitySessionCircuitFailsClosedWithoutReusingAuthorization() throws Exception {
+        String bearer = token("OWNER");
+        assertThat(request("GET", SERVICES, bearer, null).statusCode()).isEqualTo(200);
+        VALIDATION_STATUS.set(503);
+        for (int attempt = 0; attempt < 20; attempt++) {
+            assertThat(request("GET", SERVICES, bearer, null).statusCode()).isEqualTo(503);
+        }
+        int calls = VALIDATIONS.get();
+        VALIDATION_STATUS.set(204);
+        var response = request("GET", SERVICES, bearer, null);
+        assertThat(response.statusCode()).isEqualTo(503);
+        assertThat(response.body()).contains("Session validation is unavailable").doesNotContain(SERVICE_CREDENTIAL);
+        assertThat(VALIDATIONS.get()).isEqualTo(calls);
+    }
     private UUID tenant;
     private UUID user;
 

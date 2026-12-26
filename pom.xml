@@ -36,6 +36,7 @@
     </properties>
 
     <modules>
+        <module>libs/http-resilience</module>
         <module>services/api-gateway</module>
         <module>services/identity-service</module>
         <module>services/monitoring-service</module>

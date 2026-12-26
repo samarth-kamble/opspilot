@@ -65,6 +65,22 @@ class IncidentApiTests extends IncidentPostgresTest {
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private AlertCorrelation correlation;
+
+    @Test
+    @org.springframework.test.annotation.DirtiesContext(methodMode = org.springframework.test.annotation.DirtiesContext.MethodMode.AFTER_METHOD)
+    void openMonitoringCircuitDoesNotBlockLocalIncidentReads() throws Exception {
+        String incident = create();
+        var body = Map.of("alertId", UUID.randomUUID());
+        monitoringStatus = 503;
+        for (int attempt = 0; attempt < 20; attempt++) call(503, "POST", incident + "/alerts", body);
+        int requests = MONITORING_CALLS.get();
+        monitoringStatus = 200;
+        var rejected = call(503, "POST", incident + "/alerts", body);
+        assertThat(rejected.get("detail").asString()).isEqualTo("Alert validation is unavailable.");
+        assertThat(MONITORING_CALLS.get()).isEqualTo(requests);
+        call(200, "GET", incident, null);
+        assertThat(events(incident)).hasSize(1);
+    }
     private UUID tenant;
     private UUID user;
 

@@ -1455,3 +1455,25 @@ manual incident resolution. Gateway verified association and timeline
 evidence. Database checks confirmed outbox publication, inbox completion
 and tenant/service correlation. No test records were sent to development
 topics. OP-11 is complete.
+
+## Distributed HTTP resilience (OP-12.1)
+
+ADR 0035 maps Gateway, Monitoring and Incident remote HTTP operations to
+process-local Resilience4j circuits and zero-wait capacity limits. Gateway
+routes, live session validation, JWKS, assignee validation and alert lookup
+use distinct allocations where applicable. Defaults are 20 calls, a 10-call
+minimum, a 50 percent threshold, 30 seconds open and three half-open trials.
+Each security boundary has 32 slots and each operational boundary has 48.
+Use HTTP_RESILIENCE_* to tune these limits. Metrics use fixed operation labels.
+
+Denied sessions remain fail-closed. Forwarded business statuses and Retry-After
+remain intact. Existing HTTP transport deadlines and mutation no-replay
+behavior are preserved. The Gateway route budget covers the response writer.
+Monitoring target probes keep their separate concurrency and security policy.
+
+Focused clean verify passed 38 Gateway, 117 Monitoring and 51 Incident tests
+with zero failures, errors or skips. Controlled fixtures verified circuit
+opening and half-open recovery, failure isolation, open-session denial and
+reactive capacity release. Existing timeout, no-replay, rate-limit and
+ProblemDetail tests passed. `git diff --check` passed. The full OP-11.5
+simulator workflow was not rerun.

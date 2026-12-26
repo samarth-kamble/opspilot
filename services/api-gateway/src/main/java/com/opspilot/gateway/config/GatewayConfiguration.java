@@ -1,5 +1,9 @@
 package com.opspilot.gateway.config;
 
+import com.opspilot.resilience.HttpResilience.Operation;
+import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.web.client.ResourceAccessException;
+
 import com.opspilot.gateway.security.*;
 import java.time.Duration;
 import java.net.URI;
@@ -82,9 +86,16 @@ public class GatewayConfiguration {
     }
 
     @Bean
-    ReactiveJwtDecoder jwtDecoder(GatewayProperties p, WebClient client) {
+    ReactiveJwtDecoder jwtDecoder(GatewayProperties p, WebClient client, GatewayHttpResilience resilience) {
+        var jwks = client.mutate().filter((request, next) -> resilience.call(Operation.IDENTITY_JWKS, permit ->
+                next.exchange(request).flatMap(response -> response.bodyToMono(byte[].class)
+                        .defaultIfEmpty(new byte[0]).map(bytes -> {
+                            permit.status(response.statusCode().value());
+                            return response.mutate().body(reactor.core.publisher.Flux.just(
+                                    DefaultDataBufferFactory.sharedInstance.wrap(bytes))).build();
+                        })).timeout(Duration.ofMillis(p.validationTimeoutMs())))).build();
         var decoder = NimbusReactiveJwtDecoder.withJwkSetUri(p.jwksUrl().toString())
-                .jwsAlgorithm(SignatureAlgorithm.RS256).webClient(client).build();
+                .jwsAlgorithm(SignatureAlgorithm.RS256).webClient(jwks).build();
         OAuth2TokenValidator<Jwt> claims = jwt -> {
             try {
                 for (String key : List.of("sub", "sid", "jti")) UUID.fromString(jwt.getClaimAsString(key));
@@ -141,7 +152,8 @@ public class GatewayConfiguration {
                 }).jwt(j -> {}).authenticationEntryPoint((exchange, failure) -> {
                     boolean unavailable = false;
                     for (Throwable cause = failure; cause != null; cause = cause.getCause())
-                        if (cause instanceof org.springframework.web.reactive.function.client.WebClientRequestException
+                        if (cause instanceof ResourceAccessException
+                                || cause instanceof org.springframework.web.reactive.function.client.WebClientRequestException
                                 || cause instanceof java.util.concurrent.TimeoutException
                                 || cause instanceof org.springframework.web.reactive.function.client.WebClientResponseException response && response.getStatusCode().is5xxServerError()) unavailable = true;
                     return problems.write(exchange, unavailable ? 503 : 401, unavailable ? "JWT validation is unavailable." : "A valid access token is required.", unavailable ? 5 : 0);

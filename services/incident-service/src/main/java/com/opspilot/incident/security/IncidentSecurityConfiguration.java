@@ -1,5 +1,9 @@
 package com.opspilot.incident.security;
 
+import com.opspilot.resilience.HttpResilience;
+import com.opspilot.resilience.HttpResilience.Operation;
+import io.micrometer.core.instrument.MeterRegistry;
+
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +52,11 @@ class IncidentSecurityConfiguration {
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
     @Bean
+    HttpResilience httpResilience(Environment environment, MeterRegistry metrics) {
+        return new HttpResilience(environment, metrics);
+    }
+
+    @Bean
     JdkClientHttpRequestFactory identityRequestFactory(IdentityAuthorizationProperties identity, Environment environment) {
         boolean local = environment.matchesProfiles("local-dev") && LOOPBACK.contains(identity.baseUrl().getHost());
         if (!identity.serviceToken().isEmpty() && !local && !"https".equals(identity.baseUrl().getScheme())) {
@@ -61,12 +70,15 @@ class IncidentSecurityConfiguration {
     }
 
     @Bean
-    JwtDecoder jwtDecoder(IdentityAuthorizationProperties identity, JdkClientHttpRequestFactory factory) {
+    JwtDecoder jwtDecoder(IdentityAuthorizationProperties identity, JdkClientHttpRequestFactory factory,
+            HttpResilience resilience) {
         if (identity.serviceToken().isEmpty()) {
             return token -> { throw new JwtException("Session validation is unavailable."); };
         }
+        var jwks = new RestTemplate(factory);
+        jwks.setInterceptors(java.util.List.of(resilience.boundary(Operation.IDENTITY_JWKS).interceptor()));
         var decoder = NimbusJwtDecoder.withJwkSetUri(identity.baseUrl().resolve("/.well-known/jwks.json").toString())
-                .jwsAlgorithm(SignatureAlgorithm.RS256).restOperations(new RestTemplate(factory)).build();
+                .jwsAlgorithm(SignatureAlgorithm.RS256).restOperations(jwks).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(Duration.ofSeconds(30)), new JwtIssuerValidator(identity.issuer()),
                 jwt -> validateClaims(jwt, identity.audience())));
@@ -97,8 +109,9 @@ class IncidentSecurityConfiguration {
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, ObjectMapper json, IdentityAuthorizationProperties properties,
-            JdkClientHttpRequestFactory factory) throws Exception {
-        var identity = RestClient.builder().requestFactory(factory).build();
+            JdkClientHttpRequestFactory factory, HttpResilience resilience) throws Exception {
+        var identity = RestClient.builder().requestFactory(factory)
+                .requestInterceptor(resilience.boundary(Operation.IDENTITY_SESSION).interceptor()).build();
         var bearer = new DefaultBearerTokenResolver();
         var healthPaths = Set.of(HEALTH);
         org.springframework.security.web.AuthenticationEntryPoint entryPoint = (request, response, failure) -> {
