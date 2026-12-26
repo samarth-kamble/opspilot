@@ -25,6 +25,8 @@ health probes independent.
 | Monitoring | Oldest eligible probe delay, oldest pending transition and outbox ages, expired outbox claims, outbox retry backlog |
 | Incident | Oldest pending inbox receipt age, retry and quarantine backlog, listener state, local consumer maximum lag |
 
+Consumer state and local lag are read independently of the PostgreSQL
+sampling cycle so blocked database acquisition cannot stale Kafka status.
 Consumer lag uses existing native Kafka meters without a broker polling
 loop. Existing Kafka connection and producer error meters and the relay
 and ingestion counters inform broker, DLT and exhausted retry diagnosis.

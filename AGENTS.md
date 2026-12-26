@@ -1505,3 +1505,31 @@ completed-row immutability. Disposable Kafka verified listener state and
 local lag sampling. Disabled Kafka startup and health regressions passed.
 `git diff --check` passed. The full simulator workflow and frontend suites
 were not repeated.
+
+## Distributed fault injection and reliability verification (OP-12.3)
+
+Use tools/reliability/verify.mjs --disposable and the report under
+docs/operations. The harness only faults fresh labeled containers,
+loopback JVMs, its own database roles and isolated Kafka topics and group.
+The full run verified Kafka and Redis outages, worker SIGKILL lease
+reclaim, Incident PostgreSQL access loss, Gateway circuit isolation,
+transaction rollback, duplicate delivery and operator quarantine recovery.
+
+The sustained database disruption exposed stale consumer-state telemetry.
+Incident now reads consumer state and local lag independently of its
+PostgreSQL backlog sampler. Focused Incident clean verify passed 53 tests
+with zero failures, errors or skips. Live JMX reported stopped state 1 and
+unavailable lag during the repeated database outage. No unrelated suites
+were rerun.
+
+Local load completed 48 of 48 requests with six parallel clients across
+two workspaces, 108 ms median and 132 ms p95. The run observed 61.86
+requests/s over a 776 ms burst, zero final pending outbox or inbox rows and
+zero duplicate business effects. Broker backlog recovery was 15.756 s
+and health-lease recovery was 45.300 s. These are disposable local samples.
+
+The post-fix database recheck also verified the quarantine backlog gauge
+and guarded requeue. All disposable containers and JVMs were stopped and
+generated signing keys removed. Git whitespace checks passed. OP-12
+verification is complete. Multi-node failover and sustained production
+capacity remain outside the verified scope.
