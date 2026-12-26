@@ -56,6 +56,12 @@ management:
         enabled: true
 
 incident:
+  inbox:
+    enabled: ${INCIDENT_INBOX_PROCESSOR_ENABLED:false}
+    poll-ms: ${INCIDENT_INBOX_POLL_MS:1000}
+    batch-size: ${INCIDENT_INBOX_BATCH_SIZE:25}
+    retry-initial-ms: ${INCIDENT_INBOX_RETRY_INITIAL_MS:1000}
+    retry-max-ms: ${INCIDENT_INBOX_RETRY_MAX_MS:60000}
   kafka:
     topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
     consumer-enabled: ${INCIDENT_KAFKA_CONSUMER_ENABLED:false}

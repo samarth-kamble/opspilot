@@ -66,6 +66,7 @@ class AlertInboxTests extends IncidentPostgresTest {
     @Autowired JdbcTemplate db;
     @Autowired DataSource dataSource;
     @Autowired AlertEventInbox inbox;
+    @Autowired InboxBusinessProcessor processor;
     @Autowired AlertLifecycleDecoder decoder;
     @Autowired MeterRegistry metrics;
     @Autowired KafkaListenerEndpointRegistry registry;
@@ -104,6 +105,23 @@ class AlertInboxTests extends IncidentPostgresTest {
                     String.class, openingId))).isEqualTo(json.readTree(opened));
             assertThat(count("incidents")).isEqualTo(incidents);
             assertThat(count("incident_timeline")).isEqualTo(timeline);
+
+            // Advance the durable business processor after proving receipt itself has no effects.
+            for (int attempt = 0; attempt < 100 && processor.processOne(); attempt++) {
+                // Stop when no eligible event remains.
+            }
+            assertThat(db.queryForObject("SELECT disposition FROM alert_event_inbox WHERE event_id=?",
+                    String.class, openingId)).isEqualTo("CREATED");
+            assertThat(db.queryForObject("SELECT disposition FROM alert_event_inbox WHERE event_id=?",
+                    String.class, resolvedId)).isEqualTo("RESOLUTION_RECORDED");
+            assertThat(db.queryForList("""
+                    SELECT status FROM incidents WHERE organization_id=?
+                    """, String.class, UUID.fromString(TENANT))).containsExactly("OPEN");
+            assertThat(db.queryForObject("SELECT count(*) FROM incident_alerts WHERE organization_id=?",
+                    Long.class, UUID.fromString(TENANT))).isEqualTo(1);
+            assertThat(db.queryForList("SELECT event_type FROM incident_timeline WHERE organization_id=?",
+                    String.class, UUID.fromString(TENANT))).containsExactlyInAnyOrder(
+                    "INCIDENT_CREATED", "ALERT_LINKED", "ALERT_RESOLUTION_RECORDED");
         }
     }
 

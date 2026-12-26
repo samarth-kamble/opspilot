@@ -9,6 +9,8 @@ import com.opspilot.incident.incident.enums.Severity;
 import com.opspilot.incident.incident.repository.IncidentRepository;
 import com.opspilot.incident.timeline.enums.EventType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AlertCorrelation {
@@ -23,29 +25,40 @@ public class AlertCorrelation {
     }
 
     public UUID correlate(AlertOpening event) {
-        return links.write(() -> apply(event));
+        return links.write(() -> apply(event, null).incidentId());
     }
 
-    private UUID apply(AlertOpening event) {
+    public enum Effect { CREATED, REUSED, ALREADY_LINKED }
+
+    public record Result(UUID incidentId, Effect effect, boolean escalated) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Result correlateInTransaction(AlertOpening event, String openingType) {
+        return apply(event, openingType);
+    }
+
+    private Result apply(AlertOpening event, String openingType) {
         var existing = alerts.findByAlert(event.organizationId(), event.alertId());
-        if (existing.isPresent()) return existing.get().getIncidentId();
+        if (existing.isPresent()) return new Result(existing.get().getIncidentId(), Effect.ALREADY_LINKED, false);
 
         var active = incidents.lockActiveCorrelation(event.organizationId(), event.serviceId());
         // A competing writer may have committed while the row lock was pending.
         existing = alerts.findByAlert(event.organizationId(), event.alertId());
-        if (existing.isPresent()) return existing.get().getIncidentId();
+        if (existing.isPresent()) return new Result(existing.get().getIncidentId(), Effect.ALREADY_LINKED, false);
 
         var severity = event.severity().incidentSeverity();
         var incident = active.orElseGet(() -> open(event, severity));
-        if (rank(severity) > rank(incident.getSeverity())) {
+        boolean escalated = rank(severity) > rank(incident.getSeverity());
+        if (escalated) {
             var previous = incident.getSeverity();
             incident.revise(incident.getTitle(), incident.getDescription(), incident.getRootCause(), severity);
             links.record(incident, null, EventType.SEVERITY_CHANGED,
                     "Severity changed from " + previous + " to " + severity + " for alert " + event.alertId());
         }
         links.insert(incident, event.alertId(), event.serviceId(), null,
-                " from " + event.source() + " opening " + event.eventId() + " at " + event.occurredAt());
-        return incident.getId();
+                " from " + event.source() + " opening " + event.eventId() + " at " + event.occurredAt()
+                        + (openingType == null ? "" : " (" + openingType + ")"));
+        return new Result(incident.getId(), active.isPresent() ? Effect.REUSED : Effect.CREATED, escalated);
     }
 
     private Incident open(AlertOpening event, Severity severity) {

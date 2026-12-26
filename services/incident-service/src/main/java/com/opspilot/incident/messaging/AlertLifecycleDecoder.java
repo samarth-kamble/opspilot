@@ -25,8 +25,16 @@ final class AlertLifecycleDecoder {
 
     Validated decode(String key, byte[] value) {
         if (value == null || value.length > MAX_BYTES) throw malformed();
+        return parse(key, () -> JSON.readTree(value));
+    }
+
+    AlertLifecycleEvent decodeStored(String key, String envelope) {
+        return parse(key, () -> JSON.readTree(envelope)).event();
+    }
+
+    private Validated parse(String key, java.util.function.Supplier<JsonNode> tree) {
         try {
-            JsonNode root = JSON.readTree(value);
+            JsonNode root = tree.get();
             fields(root, 8);
             var version = root.path("schemaVersion");
             if (!version.isIntegralNumber()) throw malformed();

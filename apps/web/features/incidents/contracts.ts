@@ -35,6 +35,7 @@ export const events = {
   STATUS_CHANGED: "Status changed", SEVERITY_CHANGED: "Severity changed",
   ASSIGNED: "Assigned", UNASSIGNED: "Unassigned", ALERT_LINKED: "Alert linked",
   NOTE_ADDED: "Investigation note", INCIDENT_RESOLVED: "Incident resolved",
+  ALERT_RESOLUTION_RECORDED: "Alert resolution recorded",
 };
 export const eventSchema = z.object({
   id, incidentId: id, eventType: z.enum(Object.keys(events) as (keyof typeof events)[]),

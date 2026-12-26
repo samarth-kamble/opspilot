@@ -1403,3 +1403,28 @@ preservation and committed offsets stopping at the malformed record.
 Controlled failures verified rollback before acknowledgement and safe
 replay after acknowledgement failure. Disabled startup and health tests
 with an unreachable broker passed. `git diff --check` passed.
+
+## Incident inbox business processing (OP-11.4)
+
+ADR 0033 and Flyway V5 add optional SKIP LOCKED inbox processing. Enable
+with INCIDENT_INBOX_PROCESSOR_ENABLED=true independently of Kafka receipt.
+Defaults are 1000 ms poll interval, 25 events per poll and 1000–60000 ms
+capped retry backoff. Each event commits one transaction covering correlation,
+associations, severity changes, timeline evidence and inbox completion.
+Failures roll back those effects and leave the event recoverable.
+
+Known pending openings block their matching resolutions. Resolution
+evidence retains its reason and does not close incidents. Historical
+unmatched resolutions are retained and do not generate retrospective
+evidence if the opening arrives later. Dead-letter handling and retention
+remain deferred.
+
+Focused Incident clean verify passed 50 tests (42 existing and eight new),
+with zero failures, errors or skips. Disposable PostgreSQL tests exercised
+V4 upgrade, concurrent processors, manual link and resolution lock races,
+rollback and retry. The disposable Kafka 4.1.1 test confirmed that a replayed
+opening and its resolution reached the inbox and produced one open incident,
+one association and one resolution evidence entry. The test explicitly drove
+the processor after Kafka receipt assertions. The existing UI timeline
+contract recognizes the new event type. Frontend suites were not rerun.
+`git diff --check` passed.
