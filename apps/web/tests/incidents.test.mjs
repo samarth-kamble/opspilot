@@ -120,3 +120,14 @@ test("stored alert references link to workspace alert details without live condi
   assert.match(html, /Associate alert/);
   assert.doesNotMatch(html, /Firing|Unlink/);
 });
+
+test("alert resolution timeline renders the recorded reason without inferring recovery", () => {
+  const message = "Administrative alert retirement (MONITORING_PAUSED) for alert " + id;
+  const html = render(IncidentTimeline, { role: "VIEWER", status: "OPEN", state: page([{
+    id, incidentId: id, eventType: "ALERT_RESOLUTION_RECORDED", actorType: "SYSTEM", actorId: null,
+    message, occurredAt: incident.openedAt, createdAt: incident.openedAt,
+  }]) });
+  assert.match(html, /Alert resolution recorded/);
+  assert(html.includes(message));
+  assert.doesNotMatch(html, /Verified service recovery|Incident resolved/);
+});

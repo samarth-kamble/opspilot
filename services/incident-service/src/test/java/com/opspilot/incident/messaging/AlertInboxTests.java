@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class AlertInboxTests extends IncidentPostgresTest {
     private static final String TOPIC = "test.incident.inbox.v1";
+    private static final String DLT = TOPIC + ".dlt";
     private static final String GROUP = "test-incident-inbox-" + UUID.randomUUID();
     private static final String TENANT = "00000000-0000-4000-8000-000000000003";
     private static final String SERVICE = "00000000-0000-4000-8000-000000000005";
@@ -60,6 +61,9 @@ class AlertInboxTests extends IncidentPostgresTest {
         properties.add("spring.kafka.bootstrap-servers", BROKER::getBootstrapServers);
         properties.add("spring.kafka.consumer.group-id", () -> GROUP);
         properties.add("incident.kafka.topic", () -> TOPIC);
+        properties.add("incident.kafka.recovery.dead-letter-topic", () -> DLT);
+        properties.add("incident.kafka.recovery.initial-delay-ms", () -> 250);
+        properties.add("incident.kafka.recovery.max-delay-ms", () -> 500);
         properties.add("incident.kafka.consumer-enabled", () -> true);
     }
 
@@ -70,6 +74,9 @@ class AlertInboxTests extends IncidentPostgresTest {
     @Autowired AlertLifecycleDecoder decoder;
     @Autowired MeterRegistry metrics;
     @Autowired KafkaListenerEndpointRegistry registry;
+    @Autowired InboxRecoverySettings recovery;
+    @Autowired AlertLifecycleKafka lifecycle;
+    @Autowired org.springframework.kafka.core.KafkaTemplate<Object, Object> dltProducer;
 
     @Test
     void realListenerCommitsAfterDurableIngestionAndStopsBeforeMalformedOffset() throws Exception {
@@ -122,6 +129,80 @@ class AlertInboxTests extends IncidentPostgresTest {
             assertThat(db.queryForList("SELECT event_type FROM incident_timeline WHERE organization_id=?",
                     String.class, UUID.fromString(TENANT))).containsExactlyInAnyOrder(
                     "INCIDENT_CREATED", "ALERT_LINKED", "ALERT_RESOLUTION_RECORDED");
+
+            // With the DLT provisioned, the same uncommitted poison record is recoverable.
+            admin.createTopics(List.of(new NewTopic(DLT, 3, (short) 1))).all().get(15, TimeUnit.SECONDS);
+            listener.start();
+            send(producer, opened.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"));
+            send(producer, opened.replace("HIGH", "LOW"));
+            send(producer, opened);
+            await(() -> offset(admin) == 8);
+            assertThat(db.queryForObject("SELECT kafka_offset FROM alert_event_inbox WHERE event_id=?",
+                    Long.class, openingId)).isEqualTo(1);
+
+            // An observable offset failure after DLT publication receives the same diagnostic ID on replay.
+            var direct = new AlertInboxListener(decoder, inbox, metrics, recovery, dltProducer, lifecycle);
+            var poison = new ConsumerRecord<>(TOPIC, 1, 12, KEY, "{".getBytes(UTF_8));
+            assertThatThrownBy(() -> direct.receive(poison, () -> { throw new IllegalStateException("test"); }))
+                    .isInstanceOfSatisfying(InboxDeliveryFailure.class,
+                            failure -> assertThat(failure.category()).isEqualTo(Category.ACKNOWLEDGEMENT));
+            direct.receive(poison, () -> { });
+
+            try (var consumer = new org.apache.kafka.clients.consumer.KafkaConsumer<String, String>(Map.of(
+                    "bootstrap.servers", BROKER.getBootstrapServers(), "enable.auto.commit", false,
+                    "key.deserializer", org.apache.kafka.common.serialization.StringDeserializer.class,
+                    "value.deserializer", org.apache.kafka.common.serialization.StringDeserializer.class))) {
+                var partitions = List.of(new TopicPartition(DLT, 0), new TopicPartition(DLT, 1), new TopicPartition(DLT, 2));
+                consumer.assign(partitions);
+                consumer.seekToBeginning(partitions);
+                var diagnostics = new java.util.ArrayList<tools.jackson.databind.JsonNode>();
+                await(() -> {
+                    consumer.poll(Duration.ofMillis(250)).forEach(record -> {
+                        assertThat(record.headers()).isEmpty();
+                        var diagnostic = json.readTree(record.value());
+                        assertThat(record.key()).isEqualTo(diagnostic.get("deadLetterId").asString());
+                        assertThat(diagnostic.size()).isEqualTo(10);
+                        assertThat(diagnostic.get("payloadSha256").asString()).matches("[a-f0-9]{64}");
+                        diagnostics.add(diagnostic);
+                    });
+                    return diagnostics.size() >= 5;
+                });
+                assertThat(diagnostics).hasSize(5);
+                assertThat(diagnostics.stream().map(node -> node.get("category").asString()).toList())
+                        .containsExactlyInAnyOrder("MALFORMED", "UNSUPPORTED", "ID_CONFLICT", "MALFORMED", "MALFORMED");
+                assertThat(diagnostics.stream().filter(node -> node.get("deadLetterId").asString().equals(TOPIC + ":1:12")))
+                        .hasSize(2);
+            }
+
+            // Raise a retryable PostgreSQL error until the test releases the dependency.
+            db.execute("""
+                    CREATE FUNCTION test_inbox_transient() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        IF NEW.kafka_topic = 'test.incident.inbox.v1' AND NEW.kafka_offset >= 8 THEN
+                            RAISE EXCEPTION 'test serialization failure' USING ERRCODE='40001';
+                        END IF;
+                        RETURN NEW;
+                    END;
+                    $$;
+                    CREATE TRIGGER test_inbox_transient BEFORE INSERT ON alert_event_inbox
+                        FOR EACH ROW EXECUTE FUNCTION test_inbox_transient();
+                    """);
+            try {
+                double before = metrics.counter("incident.inbox.retries").count();
+                send(producer, withNewId(opened, openingId));
+                await(() -> metrics.counter("incident.inbox.retries").count() > before);
+                db.execute("ALTER TABLE alert_event_inbox DISABLE TRIGGER test_inbox_transient");
+                await(() -> offset(admin) == 9);
+                db.execute("ALTER TABLE alert_event_inbox ENABLE TRIGGER test_inbox_transient");
+                send(producer, withNewId(opened, openingId));
+                send(producer, withNewId(opened, openingId));
+                await(() -> !listener.isRunning());
+                assertThat(offset(admin)).isEqualTo(9);
+                assertThat(metrics.counter("incident.inbox.retries.exhausted").count()).isGreaterThan(0);
+            } finally {
+                db.execute("DROP TRIGGER test_inbox_transient ON alert_event_inbox");
+                db.execute("DROP FUNCTION test_inbox_transient()");
+            }
         }
     }
 
@@ -165,7 +246,7 @@ class AlertInboxTests extends IncidentPostgresTest {
         UUID fixtureId = decoder.decode(KEY, opening.getBytes(UTF_8)).event().eventId();
         byte[] json = withNewId(opening, fixtureId).getBytes(UTF_8);
         UUID id = decoder.decode(KEY, json).event().eventId();
-        var listener = new AlertInboxListener(decoder, inbox, metrics);
+        var listener = new AlertInboxListener(decoder, inbox, metrics, recovery, dltProducer, lifecycle);
         var invalidReceipt = new ConsumerRecord<>("test.rollback", 0, -1, KEY, json);
         var acknowledgements = new java.util.concurrent.atomic.AtomicInteger();
         assertThatThrownBy(() -> listener.receive(invalidReceipt, acknowledgements::incrementAndGet))
@@ -212,6 +293,16 @@ class AlertInboxTests extends IncidentPostgresTest {
 
     static String fixture(String name) throws Exception {
         return Files.readString(Path.of("../../docs/contracts/alert-lifecycle/v1", name + ".json"));
+    }
+
+    private static long offset(Admin admin) {
+        try {
+            var value = admin.listConsumerGroupOffsets(GROUP).partitionsToOffsetAndMetadata()
+                    .get(5, TimeUnit.SECONDS).get(new TopicPartition(TOPIC, 0));
+            return value == null ? -1 : value.offset();
+        } catch (Exception failure) {
+            throw new IllegalStateException("Could not inspect test consumer offset", failure);
+        }
     }
 
     private static void send(KafkaProducer<String, String> producer, String value) throws Exception {

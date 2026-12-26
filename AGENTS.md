@@ -1428,3 +1428,30 @@ one association and one resolution evidence entry. The test explicitly drove
 the processor after Kafka receipt assertions. The existing UI timeline
 contract recognizes the new event type. Frontend suites were not rerun.
 `git diff --check` passed.
+
+## Kafka ingestion dead-letter recovery (OP-11.5)
+
+ADR 0034 defines the opt-in Incident listener's transient retry and permanent
+failure policy. Provision the source and DLT with the existing Kafka script.
+The local DLT uses three partitions, replication factor one, minimum ISR one
+and 14-day delete retention. Defaults allow three ingestion attempts with
+one-second initial backoff and a five-second cap. Permanent failures advance
+the source offset only after confirmed DLT publication. Unknown failures,
+exhaustion and DLT send failures leave the source record replayable.
+Diagnostics contain source coordinates and a digest, with no original payload.
+Business processing keeps its separate database retry policy.
+
+Incident clean verify passed 50 tests with zero failures, errors or skips.
+Disposable PostgreSQL and Kafka tests checked committed offsets, transient
+recovery and exhaustion, DLT failure, stable diagnostic identity and replay.
+The frontend passed 128 tests, ESLint and TypeScript. The timeline regression
+covers administrative resolution evidence. Provisioning was verified
+idempotently on disposable Kafka. `git diff --check` passed.
+
+The packaged simulator-to-incident run passed steps A–N using disposable
+PostgreSQL, Redis and Kafka. Production schedulers and listeners processed
+the initial outage, repeated failures, recovery and a new outage after
+manual incident resolution. Gateway verified association and timeline
+evidence. Database checks confirmed outbox publication, inbox completion
+and tenant/service correlation. No test records were sent to development
+topics. OP-11 is complete.

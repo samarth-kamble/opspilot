@@ -1,7 +1,7 @@
 package com.opspilot.incident.messaging;
 
 final class InboxDeliveryFailure extends RuntimeException {
-    enum Category { MALFORMED, UNSUPPORTED, KEY_MISMATCH, ID_CONFLICT, DATABASE, ACKNOWLEDGEMENT }
+    enum Category { MALFORMED, UNSUPPORTED, KEY_MISMATCH, ID_CONFLICT, DATABASE, ACKNOWLEDGEMENT, DEAD_LETTER }
 
     private final Category category;
 

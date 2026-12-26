@@ -7,6 +7,18 @@ spring:
       auto-startup: false
       ack-mode: manual_immediate
       poll-timeout: 1s
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      acks: all
+      retries: 10
+      properties:
+        "[enable.idempotence]": true
+        "[spring.json.add.type.headers]": false
+        "[max.in.flight.requests.per.connection]": 5
+        "[request.timeout.ms]": 5000
+        "[delivery.timeout.ms]": 15000
+        "[max.block.ms]": 5000
     consumer:
       group-id: ${INCIDENT_KAFKA_GROUP_ID:opspilot-incident-alert-lifecycle-v1}
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
@@ -65,6 +77,11 @@ incident:
   kafka:
     topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
     consumer-enabled: ${INCIDENT_KAFKA_CONSUMER_ENABLED:false}
+    recovery:
+      dead-letter-topic: ${ALERT_LIFECYCLE_DLT_TOPIC:opspilot.alert.lifecycle.v1.dlt}
+      max-attempts: ${INCIDENT_KAFKA_MAX_ATTEMPTS:3}
+      initial-delay-ms: ${INCIDENT_KAFKA_RETRY_INITIAL_MS:1000}
+      max-delay-ms: ${INCIDENT_KAFKA_RETRY_MAX_MS:5000}
   monitoring-url: ${INCIDENT_MONITORING_URL:http://localhost:8082}
   identity:
     base-url: ${INCIDENT_IDENTITY_URL:http://localhost:8081}
