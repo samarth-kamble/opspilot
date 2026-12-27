@@ -1,5 +1,7 @@
 package com.opspilot.monitoring.service.api;
 
+import com.opspilot.monitoring.service.cache.ServiceMetadataCache;
+
 import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
@@ -20,9 +22,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/services")
 class MonitoringServiceController {
     private final ServiceManagement management;
+    private final ServiceMetadataCache metadata;
 
-    MonitoringServiceController(ServiceManagement management) {
+    MonitoringServiceController(ServiceManagement management, ServiceMetadataCache metadata) {
         this.management = management;
+        this.metadata = metadata;
     }
 
     @PostMapping
@@ -42,7 +46,8 @@ class MonitoringServiceController {
 
     @GetMapping("/{id}")
     ServiceView details(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return management.details(tenant(jwt), id);
+        var organization = tenant(jwt);
+        return metadata.read(organization, id, () -> management.details(organization, id));
     }
 
     @PatchMapping("/{id}")

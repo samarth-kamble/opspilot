@@ -1533,3 +1533,23 @@ and guarded requeue. All disposable containers and JVMs were stopped and
 generated signing keys removed. Git whitespace checks passed. OP-12
 verification is complete. Multi-node failover and sustained production
 capacity remain outside the verified scope.
+
+## Redis metadata cache (OP-13.1)
+
+ADR 0037 adds an opt-in cache for authorized Monitoring service detail
+reads. Use MONITORING_METADATA_CACHE_ENABLED to enable it consistently
+across Monitoring instances. Default TTL is 30000 ms plus up to 5000 ms
+jitter. JSON is capped at 8192 bytes. Cache Redis connect and command
+timeouts default to 100 ms. Key scope is organization plus service.
+After-commit invalidation removes any in-flight fill token. Conditional
+fills keep the token's original expiry. Cache failures use PostgreSQL.
+Identity and Gateway Redis security paths remain fail-closed.
+
+Focused Monitoring clean verify passed 126 tests (121 existing and five
+new), with zero failures, errors or skips. Disposable PostgreSQL and Redis
+tests covered authorization on hits, two application instances, expiry,
+rollback, invalidation and outage fallback. Four clients made 48 requests
+per mode. PostgreSQL retrievals fell from 48 to 4, with 44 hits (91.7%).
+Disabled p50/p95 were 7.82/9.82 ms. Enabled p50/p95 were 8.02/16.06 ms.
+These are local observations. git diff --check passed. No unrelated
+module or frontend suite was rerun.

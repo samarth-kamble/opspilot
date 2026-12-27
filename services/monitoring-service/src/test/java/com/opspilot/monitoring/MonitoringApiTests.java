@@ -13,6 +13,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import com.opspilot.monitoring.service.cache.ServiceMetadataCache;
+import com.opspilot.monitoring.service.management.ServiceManagement;
+import com.opspilot.monitoring.service.api.ServiceContracts.Updates;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.core.env.Environment;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.DockerClientFactory;
+import org.testcontainers.containers.GenericContainer;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -67,11 +81,210 @@ class MonitoringApiTests extends MonitoringPostgresTest {
         assertThat(validationCorrelation).isEqualTo(id);
     }
     private static final HttpServer IDENTITY = identity();
+    private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
+    static { REDIS.start(); }
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
     @LocalServerPort private int port;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private StringRedisTemplate cacheRedis;
+    @Autowired private TransactionTemplate transaction;
+    @Autowired private ServiceManagement management;
+    @Autowired private MeterRegistry meters;
+    @Autowired private Environment environment;
+
+    @Test
+    void cacheHitsStillValidateAuthorizationAndNeverStoreMissingTenants() throws Exception {
+        String bearer = token("OWNER");
+        String path = create(bearer, "cached-auth");
+        String key = metadataKey(tenant, path);
+        double reads = databaseReads(meters);
+        assertThat(request("GET", path, bearer, null).statusCode()).isEqualTo(200);
+        assertThat(cacheRedis.opsForValue().get(key)).startsWith("{");
+        assertThat(request("GET", path, bearer, null).statusCode()).isEqualTo(200);
+        assertThat(databaseReads(meters) - reads).isEqualTo(1);
+        VALIDATION_STATUS.set(401);
+        assertThat(request("GET", path, bearer, null).statusCode()).isEqualTo(401);
+        VALIDATION_STATUS.set(503);
+        assertThat(request("GET", path, bearer, null).statusCode()).isEqualTo(503);
+        assertThat(databaseReads(meters) - reads).isEqualTo(1);
+        VALIDATION_STATUS.set(204);
+        UUID foreign = UUID.randomUUID();
+        String foreignBearer = sign(KEY, ISSUER, AUDIENCE, foreign, "OWNER", false);
+        assertThat(request("GET", path, foreignBearer, null).statusCode()).isEqualTo(404);
+        assertThat(cacheRedis.hasKey(metadataKey(foreign, path))).isFalse();
+    }
+
+    @Test
+    void expiresAndFallsBackForMalformedValuesAndRedisOutage() throws Exception {
+        String bearer = token("OWNER");
+        String path = create(bearer, "expiry");
+        String key = metadataKey(tenant, path);
+        var initial = body(request("GET", path, bearer, null));
+        assertThat(cacheRedis.getExpire(key, TimeUnit.MILLISECONDS)).isBetween(1L, 3000L);
+        long waitUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
+        while (Boolean.TRUE.equals(cacheRedis.hasKey(key)) && System.nanoTime() < waitUntil) Thread.sleep(40);
+        assertThat(cacheRedis.hasKey(key)).isFalse();
+        double before = databaseReads(meters);
+        assertThat(body(request("GET", path, bearer, null))).isEqualTo(initial);
+        assertThat(databaseReads(meters) - before).isEqualTo(1);
+
+        cacheRedis.opsForValue().set(key, "{malformed", Duration.ofSeconds(1));
+        assertThat(body(request("GET", path, bearer, null))).isEqualTo(initial);
+        cacheRedis.opsForValue().set(key, "x".repeat(8193), Duration.ofSeconds(1));
+        assertThat(body(request("GET", path, bearer, null))).isEqualTo(initial);
+        cacheRedis.opsForValue().set(key, json.writeValueAsString(initial).replace(tenant.toString(),
+                UUID.randomUUID().toString()), Duration.ofSeconds(1));
+        assertThat(body(request("GET", path, bearer, null))).isEqualTo(initial);
+
+        var docker = DockerClientFactory.instance().client();
+        docker.pauseContainerCmd(REDIS.getContainerId()).exec();
+        try {
+            var fallback = request("GET", path, bearer, null);
+            assertThat(fallback.statusCode()).isEqualTo(200);
+            assertThat(body(fallback)).isEqualTo(initial);
+            assertThat(meters.get("monitoring.metadata.cache.outcomes")
+                    .tags("outcome", "postgres", "operation", "unavailable").counter().count()).isPositive();
+            assertThat(request("PATCH", path, bearer, Map.of("name", "Committed during Redis outage")).statusCode())
+                    .isEqualTo(200);
+            assertThat(management.details(tenant, serviceId(path)).name()).isEqualTo("Committed during Redis outage");
+        } finally {
+            docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
+        }
+    }
+
+    @Test
+    void rollbackPreservesCacheButDeactivationInvalidatesAfterCommit() throws Exception {
+        String bearer = token("OWNER");
+        String path = create(bearer, "cached-rollback");
+        String key = metadataKey(tenant, path);
+        var original = body(request("GET", path, bearer, null));
+        String originalCache = cacheRedis.opsForValue().get(key);
+        transaction.executeWithoutResult(status -> {
+            Updates updates = new Updates();
+            updates.name = "Do not commit";
+            management.update(tenant, serviceId(path), updates);
+            status.setRollbackOnly();
+        });
+        assertThat(cacheRedis.opsForValue().get(key)).isEqualTo(originalCache);
+        assertThat(body(request("GET", path, bearer, null))).isEqualTo(original);
+        assertThat(request("DELETE", path, bearer, null).statusCode()).isEqualTo(204);
+        assertThat(cacheRedis.hasKey(key)).isFalse();
+        assertThat(body(request("GET", path, bearer, null)).get("active").asBoolean()).isFalse();
+    }
+
+    @Test
+    void secondInstanceCannotRefillAnInvalidatedReservation() throws Exception {
+        String bearer = token("OWNER");
+        String path = create(bearer, "stale-fill");
+        String key = metadataKey(tenant, path);
+        try (var replica = replica(false); var workers = Executors.newSingleThreadExecutor()) {
+            var cache = replica.getBean(ServiceMetadataCache.class);
+            var authoritative = replica.getBean(ServiceManagement.class);
+            var read = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var late = workers.submit(() -> cache.read(tenant, serviceId(path), () -> {
+                var snapshot = authoritative.details(tenant, serviceId(path));
+                read.countDown();
+                try {
+                    if (!release.await(8, TimeUnit.SECONDS)) throw new IllegalStateException("test deadline");
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+                return snapshot;
+            }));
+            try {
+                assertThat(read.await(8, TimeUnit.SECONDS)).isTrue();
+                assertThat(cacheRedis.opsForValue().get(key)).startsWith("!");
+                assertThat(request("PATCH", path, bearer, Map.of("name", "Fresh")).statusCode()).isEqualTo(200);
+                assertThat(cacheRedis.hasKey(key)).isFalse();
+                assertThat(body(request("GET", path, bearer, null)).get("name").asString()).isEqualTo("Fresh");
+            } finally {
+                release.countDown();
+            }
+            assertThat(late.get(8, TimeUnit.SECONDS).name()).isEqualTo("stale-fill service");
+            assertThat(body(requestAt(replica.getWebServer().getPort(), "GET", path, bearer, null))
+                    .get("name").asString()).isEqualTo("Fresh");
+            assertThat(replica.getBean(MeterRegistry.class).get("monitoring.metadata.cache.outcomes")
+                    .tags("outcome", "superseded", "operation", "write").counter().count()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void comparesEquivalentAuthenticatedHttpWorkloadsWithCacheDisabledAndEnabled() throws Exception {
+        String bearer = token("OWNER");
+        String path = create(bearer, "cache-comparison");
+        try (var disabled = replica(true)) {
+            var disabledMetrics = disabled.getBean(MeterRegistry.class);
+            int disabledPort = disabled.getWebServer().getPort();
+            // Warm JVM, sockets, JWT keys and the DB pool in both applications.
+            for (int n = 0; n < 4; n++) {
+                assertThat(requestAt(disabledPort, "GET", path, bearer, null).statusCode()).isEqualTo(200);
+                assertThat(request("GET", path, bearer, null).statusCode()).isEqualTo(200);
+            }
+            cacheRedis.delete(metadataKey(tenant, path));
+            var without = measure(disabledPort, bearer, path, disabledMetrics);
+            assertThat(cacheRedis.hasKey(metadataKey(tenant, path))).isFalse();
+            var with = measure(port, bearer, path, meters);
+            assertThat(without.retrievals()).isEqualTo(48);
+            assertThat(without.hits()).isZero();
+            assertThat(with.retrievals()).isLessThan(without.retrievals());
+            assertThat(with.hits() + with.retrievals()).isEqualTo(48);
+            System.out.printf(java.util.Locale.ROOT,
+                    "OP13.1 sample mode=disabled requests=48 postgres=%.0f hits=%.0f p50_ms=%.2f p95_ms=%.2f%n"
+                    + "OP13.1 sample mode=enabled requests=48 postgres=%.0f hits=%.0f p50_ms=%.2f p95_ms=%.2f%n",
+                    without.retrievals(), without.hits(), without.p50(), without.p95(),
+                    with.retrievals(), with.hits(), with.p50(), with.p95());
+        }
+    }
+
+    private record Sample(double retrievals, double hits, double p50, double p95) {}
+
+    private Sample measure(int endpoint, String bearer, String path, MeterRegistry registry) throws Exception {
+        double reads = databaseReads(registry);
+        double hits = cacheHits(registry);
+        try (var workers = Executors.newFixedThreadPool(4)) {
+            var tasks = java.util.stream.IntStream.range(0, 48).<Callable<Long>>mapToObj(index -> () -> {
+                long start = System.nanoTime();
+                assertThat(requestAt(endpoint, "GET", path, bearer, null).statusCode()).isEqualTo(200);
+                return System.nanoTime() - start;
+            }).toList();
+            var durations = new java.util.ArrayList<Long>();
+            for (var future : workers.invokeAll(tasks, 30, TimeUnit.SECONDS)) durations.add(future.get());
+            durations.sort(Long::compare);
+            return new Sample(databaseReads(registry) - reads, cacheHits(registry) - hits,
+                    durations.get(23) / 1_000_000.0, durations.get(45) / 1_000_000.0);
+        }
+    }
+
+    private double databaseReads(MeterRegistry registry) {
+        return registry.find("monitoring.metadata.cache.outcomes").tag("outcome", "postgres").counters().stream()
+                .mapToDouble(counter -> counter.count()).sum();
+    }
+
+    private double cacheHits(MeterRegistry registry) {
+        return registry.find("monitoring.metadata.cache.outcomes").tag("outcome", "hit").counters().stream()
+                .mapToDouble(counter -> counter.count()).sum();
+    }
+
+    private String metadataKey(UUID organization, String path) {
+        return "opspilot:monitoring:metadata:v1:" + organization + ":" + serviceId(path);
+    }
+
+    private ServletWebServerApplicationContext replica(boolean disabled) {
+        var required = List.of("spring.datasource.url", "spring.datasource.username", "spring.datasource.password",
+                "spring.datasource.hikari.schema", "spring.flyway.default-schema", "spring.data.redis.host",
+                "spring.data.redis.port", "spring.data.redis.password", "monitoring.identity.base-url",
+                "monitoring.identity.issuer", "monitoring.identity.audience", "monitoring.identity.service-token");
+        var arguments = new java.util.ArrayList<>(List.of("--server.port=0", "--server.address=127.0.0.1",
+                "--monitoring.metadata-cache.enabled=" + !disabled, "--monitoring.metadata-cache.ttl-ms=3000",
+                "--monitoring.metadata-cache.jitter-ms=0"));
+        for (String key : required) arguments.add("--" + key + "=" + environment.getRequiredProperty(key));
+        return (ServletWebServerApplicationContext) new SpringApplicationBuilder(MonitoringServiceApplication.class)
+                .profiles("local-dev").run(arguments.toArray(String[]::new));
+    }
 
     @Test
     @org.springframework.test.annotation.DirtiesContext(methodMode = org.springframework.test.annotation.DirtiesContext.MethodMode.AFTER_METHOD)
@@ -95,6 +308,12 @@ class MonitoringApiTests extends MonitoringPostgresTest {
     @DynamicPropertySource
     static void identityProperties(DynamicPropertyRegistry properties) {
         useIsolatedSchema(properties,"monitoring_api");
+        properties.add("monitoring.metadata-cache.enabled", () -> true);
+        properties.add("monitoring.metadata-cache.ttl-ms", () -> 3000);
+        properties.add("monitoring.metadata-cache.jitter-ms", () -> 0);
+        properties.add("spring.data.redis.host", REDIS::getHost);
+        properties.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        properties.add("spring.data.redis.password", () -> "");
         properties.add("monitoring.webhooks.max-pending",()->2);
         properties.add("monitoring.webhooks.max-conditions",()->2);
         properties.add("monitoring.identity.base-url", () -> "http://127.0.0.1:" + IDENTITY.getAddress().getPort());
@@ -568,7 +787,12 @@ class MonitoringApiTests extends MonitoringPostgresTest {
     private JsonNode body(HttpResponse<String> response) { return json.readTree(response.body()); }
 
     private HttpResponse<String> request(String method, String path, String token, Object payload, String... headers) throws Exception {
-        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).timeout(Duration.ofSeconds(10))
+        return requestAt(port, method, path, token, payload, headers);
+    }
+
+    private HttpResponse<String> requestAt(int endpoint, String method, String path, String token, Object payload,
+            String... headers) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + endpoint + path)).timeout(Duration.ofSeconds(10))
                 .method(method, payload == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)));
         if (payload != null) builder.header("Content-Type", "application/json");

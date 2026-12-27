@@ -17,6 +17,8 @@ import com.opspilot.monitoring.healthstate.enums.HealthStatus;
 import com.opspilot.monitoring.healthstate.repository.ServiceHealthStateRepository;
 import com.opspilot.monitoring.security.MonitoringPrincipal;
 import com.opspilot.monitoring.service.api.ServiceContracts.*;
+import com.opspilot.monitoring.service.cache.ServiceMetadataCache.Changed;
+import org.springframework.context.ApplicationEventPublisher;
 import com.opspilot.monitoring.service.entity.MonitoredService;
 import com.opspilot.monitoring.service.enums.ServiceEnvironment;
 import com.opspilot.monitoring.service.enums.ServiceType;
@@ -42,10 +44,13 @@ public class ServiceManagement {
     private final HealthCheckResultRepository results;
 
     private final AdministrativeTransitions transitions;
+    private final ApplicationEventPublisher events;
 
     public ServiceManagement(MonitoredServiceRepository services, HealthCheckConfigRepository configs,
-            ServiceHealthStateRepository states, HealthCheckResultRepository results, AdministrativeTransitions transitions) {
+            ServiceHealthStateRepository states, HealthCheckResultRepository results, AdministrativeTransitions transitions,
+            ApplicationEventPublisher events) {
         this.transitions = transitions;
+        this.events = events;
         this.services = services;
         this.configs = configs;
         this.states = states;
@@ -105,6 +110,7 @@ public class ServiceManagement {
                 input.serviceType == null ? service.getServiceType() : input.serviceType,
                 input.hasBaseUrl() ? optionalUrl(input.baseUrl) : service.getBaseUrl());
         saveDetails(service);
+        events.publishEvent(new Changed(tenant, id));
         return ServiceView.from(service);
     }
 
@@ -114,6 +120,7 @@ public class ServiceManagement {
         if (!service.isActive()) return;
         service.setActive(false);
         pauseMonitoring(tenant, id, true);
+        events.publishEvent(new Changed(tenant, id));
     }
 
     @Transactional(readOnly = true)

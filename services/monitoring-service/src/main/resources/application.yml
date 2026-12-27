@@ -1,4 +1,13 @@
 spring:
+  data:
+    redis:
+      repositories:
+        enabled: false
+      host: ${MONITORING_CACHE_REDIS_HOST:localhost}
+      port: ${MONITORING_CACHE_REDIS_PORT:6379}
+      password: ${MONITORING_CACHE_REDIS_PASSWORD:}
+      connect-timeout: ${MONITORING_CACHE_REDIS_CONNECT_TIMEOUT:100ms}
+      timeout: ${MONITORING_CACHE_REDIS_TIMEOUT:100ms}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     admin:
@@ -37,6 +46,11 @@ spring:
     clean-disabled: true
 
 monitoring:
+  metadata-cache:
+    enabled: ${MONITORING_METADATA_CACHE_ENABLED:false}
+    ttl-ms: ${MONITORING_METADATA_CACHE_TTL_MS:30000}
+    jitter-ms: ${MONITORING_METADATA_CACHE_JITTER_MS:5000}
+    max-bytes: ${MONITORING_METADATA_CACHE_MAX_BYTES:8192}
   kafka:
     topic: ${ALERT_LIFECYCLE_TOPIC:opspilot.alert.lifecycle.v1}
     producer-enabled: ${MONITORING_KAFKA_PRODUCER_ENABLED:false}
@@ -86,6 +100,9 @@ logging:
     org.springframework.web.reactive.function.client.ExchangeFunctions: "OFF"
 
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
