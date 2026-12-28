@@ -46,3 +46,13 @@ recheck can be run independently.
 ```sh
 node tools/reliability/verify.mjs --disposable --postgres-only
 ```
+
+For the final Phase 3 smoke test, build the application and simulator
+JARs first, then run the focused mode. It enables the Redis metadata
+cache and exercises service registration, simulator outage and recovery,
+Kafka and inbox processing, manual resolution and access denial on the
+disposable stack.
+
+```sh
+node tools/reliability/verify.mjs --disposable --phase3-smoke
+```

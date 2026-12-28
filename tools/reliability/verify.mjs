@@ -7,7 +7,9 @@ import { DisposableEnvironment, listenUrl, secret } from './environment.mjs'
 
 assert.equal(process.argv[2], '--disposable', 'Run with --disposable to create a private fault environment')
 const postgresOnly = process.argv[3] === '--postgres-only'
-assert.equal(process.argv.length, postgresOnly ? 4 : 3, 'External service endpoints and container arguments are unsupported')
+const phase3Smoke = process.argv[3] === '--phase3-smoke'
+assert.equal(process.argv.length, postgresOnly || phase3Smoke ? 4 : 3,
+  'External service endpoints and container arguments are unsupported')
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)))
 
 function bounded(name, fallback, low, high) {
@@ -206,12 +208,84 @@ async function setup() {
     GATEWAY_VALIDATION_TIMEOUT_MS: '800', GATEWAY_RESPONSE_TIMEOUT_MS: '2500',
     HTTP_RESILIENCE_WINDOW: '4', HTTP_RESILIENCE_MIN_CALLS: '2',
     HTTP_RESILIENCE_OPEN_MS: '3500', HTTP_RESILIENCE_HALF_OPEN_CALLS: '1' }
+  if (phase3Smoke) {
+    Object.assign(settings['monitoring-service'], {
+      MONITORING_METADATA_CACHE_ENABLED: 'true',
+      MONITORING_CACHE_REDIS_HOST: '127.0.0.1',
+      MONITORING_CACHE_REDIS_PORT: env.redisPort,
+    })
+    settings['incident-service'].INCIDENT_INBOX_QUARANTINE_ENABLED = 'false'
+  }
   await start('service-simulator')
   identity = await start('identity-service')
   monitoring = await start('monitoring-service')
   incident = await start('incident-service')
   gateway = await start('api-gateway')
   evidence('isolated topology ready', { ports, broker: 'Kafka 4.1.1', topic: env.topic, group: env.group })
+}
+
+async function smoke(first, second, service) {
+  const servicePath = '/services/' + service
+  const key = 'opspilot:monitoring:metadata:v1:' + first.organization + ':' + service
+  const redis = (...args) => env.run('docker', ['exec', env.owned(env.redis), 'redis-cli', ...args])
+  assert.equal(redis('EXISTS', key), '0')
+  const metadata = await known(first, 'GET', servicePath)
+  assert.equal(metadata.organizationId, first.organization)
+  const ttl = Number(redis('PTTL', key))
+  assert(ttl > 0 && ttl <= 35000)
+  assert.deepEqual(await known(first, 'GET', servicePath), metadata)
+  const hits = snapshot(monitoring, 'monitoring.metadata.cache.outcomes')
+  assert.match(hits, /monitoring\.metadata\.cache\.outcomes=/)
+  assert.equal((await request(null, 'GET', api + servicePath)).status, 401)
+  assert.equal((await request(second, 'GET', api + servicePath)).status, 404)
+  assert.equal(redis('EXISTS', 'opspilot:monitoring:metadata:v1:' + second.organization + ':' + service), '0')
+  await known(first, 'PATCH', servicePath, { name: 'Verified metadata update' })
+  assert.equal(redis('EXISTS', key), '0')
+  assert.equal((await known(first, 'GET', servicePath)).name, 'Verified metadata update')
+  evidence('cache enabled, tenant-scoped entry, TTL, authorization and invalidation', { ttlMs: ttl })
+
+  await configure(first, service, 'payment')
+  await env.until('healthy baseline', async () => (await known(first, 'GET', servicePath + '/health')).status === 'HEALTHY')
+  await scenario('payment', 'UNAVAILABLE')
+  await env.until('simulated outage, alert publication and inbox processing', () => {
+    const event = outbox(service)
+    return event?.status === 'PUBLISHED' && processed(event.id)
+  })
+  const published = outbox(service)
+  const alerts = (await known(first, 'GET', '/alerts?serviceId=' + service)).items
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0].id, published.episode)
+  assert.equal(alerts[0].status, 'FIRING')
+  assert.equal(inbox(published.id).disposition, 'CREATED')
+  const incidents = (await known(first, 'GET', '/incidents?source=ALERT_CORRELATION')).items
+  assert.equal(incidents.length, 1)
+  const incidentPath = '/incidents/' + incidents[0].id
+  const links = (await known(first, 'GET', incidentPath + '/alerts')).items
+  assert.equal(links.length, 1)
+  assert.equal(links[0].alertId, published.episode)
+  assert.equal(links[0].serviceId, service)
+  assert((await known(first, 'GET', incidentPath + '/timeline')).items
+    .some(event => event.eventType === 'ALERT_LINKED' && event.actorType === 'SYSTEM'))
+  assert.equal((await request(second, 'GET', api + incidentPath)).status, 404)
+  assert.equal((await request(second, 'GET', api + '/alerts/' + published.episode)).status, 404)
+  evidence('simulator outage, Kafka and inbox processing, one correlated incident and cross-tenant denial')
+
+  await scenario('payment', 'HEALTHY')
+  await env.until('simulator recovery resolution published and processed', () => {
+    const event = outbox(service, 'ALERT_RESOLVED')
+    return event?.status === 'PUBLISHED' && processed(event.id)
+  })
+  assert.equal((await known(first, 'GET', '/alerts/' + published.episode)).status, 'RESOLVED')
+  assert.equal((await known(first, 'GET', incidentPath)).status, 'OPEN')
+  assert((await known(first, 'GET', incidentPath + '/timeline')).items
+    .some(event => event.eventType === 'ALERT_RESOLUTION_RECORDED' && event.message.includes('SERVICE_RECOVERED')))
+  const resolved = await known(first, 'PATCH', incidentPath + '/status',
+    { status: 'RESOLVED', resolutionSummary: 'Confirmed simulator recovery' })
+  assert.equal(resolved.status, 'RESOLVED')
+  const revoked = await request(first, 'POST', api + '/auth/logout-all')
+  assert.equal(revoked.status, 204)
+  assert.equal((await request(first, 'GET', api + servicePath)).status, 401)
+  evidence('simulator recovery evidence, manual incident resolution and live session revocation')
 }
 
 async function kafkaOutage(first, payment) {
@@ -502,7 +576,9 @@ try {
   await setup()
   const first = await workspace('verification-a'), second = await workspace('verification-b')
   const payment = await register(first, 'payment'), order = await register(second, 'order')
-  if (postgresOnly) {
+  if (phase3Smoke) {
+    await smoke(first, second, payment)
+  } else if (postgresOnly) {
     const baseline = fixture(first, payment, 'opened')
     send(baseline)
     await env.until('committed baseline receipt', () => processed(baseline.eventId))

@@ -8,9 +8,10 @@ correlation, evidence collection, AI investigation, recovery recommendations,
 human approval, sandboxed recovery and an auditable post-incident report.
 AI-generated root causes are hypotheses until verified by evidence.
 
-Phase 3 includes Monitoring Service persistence, health observations, opt-in
-distributed scheduling, local simulator verification and Gateway routing. Phase 2 Identity and
-Gateway implementation passed local verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
+Phase 3 is complete through OP-13.2. See the Phase 3 completion report in
+docs/operations for the current boundaries, local verification and release
+limitations. Phase 2 Identity and Gateway implementation also passed local
+verification. The root Maven reactor contains seven Spring Boot applications: API gateway and six domain
 services. Each has its own entry point, YAML configuration, executable JAR plugin
 and HTTP health test. On 2026-12-08, the root clean verify build passed all eight
 tests; all seven packaged applications passed sequential default-port startup
@@ -1553,3 +1554,27 @@ per mode. PostgreSQL retrievals fell from 48 to 4, with 44 hits (91.7%).
 Disabled p50/p95 were 7.82/9.82 ms. Enabled p50/p95 were 8.02/16.06 ms.
 These are local observations. git diff --check passed. No unrelated
 module or frontend suite was rerun.
+
+## Final Phase 3 verification (OP-13.2)
+
+The consolidated backend reactor passed 362 tests, including Gateway 38,
+Identity 141, Monitoring 126, Incident 53 and four foundation tests.
+The standalone simulator passed six, and the frontend passed 128.
+Frozen installation, ESLint, TypeScript and git diff --check passed.
+The production UI build passed using Next.js Webpack and genuine Geist
+assets in a temporary local cache. Default Turbopack verification remained
+blocked by the sandbox port-bind and font-network constraints.
+
+The focused packaged-service smoke passed authenticated workspace activation,
+service registration, simulator outage and recovery, Kafka publication and
+inbox processing, automatic incident creation, association, timeline and
+manual resolution. Anonymous, revoked and cross-tenant requests were denied,
+including access to warm service metadata. Cache TTL and post-update
+invalidation were verified. Disposable resources and temporary signing
+keys were removed. Prior fault-injection evidence was reused.
+
+Five Postman collections (157 requests and 160 scripts) passed static checks.
+Authenticated browser verification was blocked by browser-host availability.
+Hosted CI, real OAuth consent and Postman Runner remain unverified. Phase 3
+is complete for local development and ready for Phase 4. Production release
+requirements remain in docs/operations/phase-3-completion.md.
