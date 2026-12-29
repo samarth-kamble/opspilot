@@ -1,11 +1,11 @@
 "use client";
 
 import { useId, useRef, type ReactNode } from "react";
-import { useForm, type DefaultValues, type UseFormReturn } from "react-hook-form";
+import { Controller, useForm, type DefaultValues, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { FormSelect } from "@/components/shared/filter-select";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { slugFromName } from "@/features/organizations/schemas/organization";
 import { environmentLabels, serviceTypeLabels } from "../presentation";
@@ -29,7 +29,7 @@ function LabeledField({ label, error, wide, children }: {
   );
 }
 
-const fieldGrid = "grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2 [&_[data-slot=input]]:h-11 [&_select]:h-11";
+const fieldGrid = "grid min-w-0 gap-x-5 gap-y-4 sm:grid-cols-2 [&_[data-slot=input]]:h-11 [&_[data-slot=select-trigger]]:h-11";
 
 export function useServiceForm(values: DefaultValues<ServiceDetailsInput>) {
   return useForm<ServiceDetailsInput>({ resolver: zodResolver(serviceDetailsSchema), defaultValues: values, mode: "onTouched" });
@@ -46,7 +46,7 @@ export function ServiceFields({ form, disabled = false, generateSlug = false, la
   label: string;
 }) {
   const editedSlug = useRef(false);
-  const { register, setValue, formState: { errors, defaultValues } } = form;
+  const { register, control, setValue, formState: { errors } } = form;
 
   return (
     <fieldset disabled={disabled} aria-label={label} className={fieldGrid}>
@@ -61,20 +61,46 @@ export function ServiceFields({ form, disabled = false, generateSlug = false, la
           {...register("slug", { onChange: () => { editedSlug.current = true; } })} />}
       </LabeledField>
       <LabeledField label="Environment" error={errors.environment?.message}>
-        {(attrs) => <NativeSelect {...attrs} className="w-full" required defaultValue={defaultValues?.environment ?? ""} {...register("environment")}>
-          <NativeSelectOption value="" disabled>Choose environment</NativeSelectOption>
-          {Object.entries(environmentLabels).map(([value, text]) => (
-            <NativeSelectOption key={value} value={value}>{text}</NativeSelectOption>
-          ))}
-        </NativeSelect>}
+        {(attrs) => (
+          <Controller
+            name="environment"
+            control={control}
+            render={({ field }) => (
+              <FormSelect
+                id={attrs.id}
+                name={field.name}
+                value={field.value}
+                disabled={disabled}
+                invalid={attrs["aria-invalid"]}
+                describedBy={attrs["aria-describedby"]}
+                placeholder="Choose environment"
+                options={Object.entries(environmentLabels).map(([value, label]) => ({ value, label }))}
+                onChange={value => field.onChange(value)}
+              />
+            )}
+          />
+        )}
       </LabeledField>
       <LabeledField label="Service type" error={errors.serviceType?.message}>
-        {(attrs) => <NativeSelect {...attrs} className="w-full" required defaultValue={defaultValues?.serviceType ?? ""} {...register("serviceType")}>
-          <NativeSelectOption value="" disabled>Choose service type</NativeSelectOption>
-          {Object.entries(serviceTypeLabels).map(([value, text]) => (
-            <NativeSelectOption key={value} value={value}>{text}</NativeSelectOption>
-          ))}
-        </NativeSelect>}
+        {(attrs) => (
+          <Controller
+            name="serviceType"
+            control={control}
+            render={({ field }) => (
+              <FormSelect
+                id={attrs.id}
+                name={field.name}
+                value={field.value}
+                disabled={disabled}
+                invalid={attrs["aria-invalid"]}
+                describedBy={attrs["aria-describedby"]}
+                placeholder="Choose service type"
+                options={Object.entries(serviceTypeLabels).map(([value, label]) => ({ value, label }))}
+                onChange={value => field.onChange(value)}
+              />
+            )}
+          />
+        )}
       </LabeledField>
       <LabeledField label="Base URL (optional)" wide error={errors.baseUrl?.message}>
         {(attrs) => <Input {...attrs} type="url" maxLength={2048} {...register("baseUrl")} />}
@@ -100,18 +126,35 @@ export function HealthConfigurationFields({ form, disabled = false, label }: {
   disabled?: boolean;
   label: string;
 }) {
-  const { register, formState: { errors, defaultValues } } = form;
+  const { register, control, formState: { errors } } = form;
   return (
     <fieldset disabled={disabled} aria-label={label} className={fieldGrid}>
       <LabeledField label="Endpoint URL" wide error={errors.endpointUrl?.message}>
         {(attrs) => <Input {...attrs} type="url" required maxLength={2048} {...register("endpointUrl")} />}
       </LabeledField>
       <LabeledField label="HTTP method" wide error={errors.method?.message}>
-        {(attrs) => <NativeSelect {...attrs} required className="w-full" defaultValue={defaultValues?.method ?? ""} {...register("method")}>
-          <NativeSelectOption value="" disabled>Choose method</NativeSelectOption>
-          <NativeSelectOption value="GET">GET</NativeSelectOption>
-          <NativeSelectOption value="HEAD">HEAD</NativeSelectOption>
-        </NativeSelect>}
+        {(attrs) => (
+          <Controller
+            name="method"
+            control={control}
+            render={({ field }) => (
+              <FormSelect
+                id={attrs.id}
+                name={field.name}
+                value={field.value}
+                disabled={disabled}
+                invalid={attrs["aria-invalid"]}
+                describedBy={attrs["aria-describedby"]}
+                placeholder="Choose method"
+                options={[
+                  { value: "GET", label: "GET" },
+                  { value: "HEAD", label: "HEAD" },
+                ]}
+                onChange={value => field.onChange(value)}
+              />
+            )}
+          />
+        )}
       </LabeledField>
       {numericFields.map(({ key, label, min, max, ...options }) => (
         <LabeledField key={key} label={label} error={errors[key]?.message}>

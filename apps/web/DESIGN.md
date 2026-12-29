@@ -87,20 +87,20 @@ Use Geist Sans and Geist Mono through `next/font`; fonts are configured once in 
 root layout. Keep `--font-sans` and `--font-heading` mapped to `--font-geist-sans`,
 not a self-referencing variable. Mono is for code and identifiers.
 
-| Token | Light | Dark |
-| --- | --- | --- |
-| background | #FFFFFF | #09090B |
-| foreground | #18181B | #FAFAFA |
-| primary | #15803D | #4ADE80 |
-| primary-foreground | #FFFFFF | #052E16 |
-| secondary/muted | #F4F4F5 | #27272A |
-| muted-foreground | #71717A | #A1A1AA |
-| border/input | #E4E4E7 | #27272A |
-| sidebar | #FAFAFA | #111113 |
-| destructive | #DC2626 | #F87171 |
-| success / foreground | #15803D / #FFFFFF | #4ADE80 / #052E16 |
-| warning / foreground | #854D0E / #FFFFFF | #FACC15 / #422006 |
-| info / foreground | #1D4ED8 / #FFFFFF | #60A5FA / #172554 |
+| Token                 | Light             | Dark              |
+| --------------------- | ----------------- | ----------------- |
+| background            | #FFFFFF           | #09090B           |
+| foreground            | #18181B           | #FAFAFA           |
+| primary               | #15803D           | #4ADE80           |
+| primary-foreground    | #FFFFFF           | #052E16           |
+| secondary/muted       | #F4F4F5           | #27272A           |
+| muted-foreground      | #71717A           | #A1A1AA           |
+| border/input          | #E4E4E7           | #27272A           |
+| sidebar               | #FAFAFA           | #111113           |
+| destructive           | #DC2626           | #F87171           |
+| success / foreground  | #15803D / #FFFFFF | #4ADE80 / #052E16 |
+| warning / foreground  | #854D0E / #FFFFFF | #FACC15 / #422006 |
+| info / foreground     | #1D4ED8 / #FFFFFF | #60A5FA / #172554 |
 | critical / foreground | #B91C1C / #FFFFFF | #F87171 / #450A0A |
 
 Card, popover, accent, ring, destructive foreground, sidebar and chart variables
@@ -175,15 +175,15 @@ this document, accessibility requirements or the requested scope.
 
 ## API and state architecture
 
-| Tool | Responsibility |
-| --- | --- |
-| Axios | One centralized HTTP client in `lib`, with feature API functions |
-| TanStack Query | Server state, mutations, invalidation and query lifecycle |
-| Zustand | Minimal global client state only; never duplicate the query cache |
-| React Hook Form + Zod | Form state and shared input validation contracts |
-| TanStack Table | Data tables composed with existing shadcn primitives |
-| Sonner | Notifications with actionable, accessible messages |
-| Vitest + Playwright | Focused unit/component checks and browser workflows |
+| Tool                  | Responsibility                                                    |
+| --------------------- | ----------------------------------------------------------------- |
+| Axios                 | One centralized HTTP client in `lib`, with feature API functions  |
+| TanStack Query        | Server state, mutations, invalidation and query lifecycle         |
+| Zustand               | Minimal global client state only; never duplicate the query cache |
+| React Hook Form + Zod | Form state and shared input validation contracts                  |
+| TanStack Table        | Data tables composed with existing shadcn primitives              |
+| Sonner                | Notifications with actionable, accessible messages                |
+| Vitest + Playwright   | Focused unit/component checks and browser workflows               |
 
 Axios, TanStack Query, Zustand, React Hook Form, Zod and the Zod resolver are
 integrated in OP-05.8.3. Table, Vitest and Playwright remain planned; do
@@ -229,7 +229,6 @@ Inspect token mappings and pairwise contrast for both themes. Review
 `git diff --check` at the root. Type checks/builds do not prove browser hydration,
 screen-reader behavior or accessibility of future screens; verify those with
 real composed UI when it exists. Do not add test frameworks for token-only changes.
-
 
 ## Authentication UI (OP-05.8.2)
 

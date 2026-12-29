@@ -1578,3 +1578,22 @@ Authenticated browser verification was blocked by browser-host availability.
 Hosted CI, real OAuth consent and Postman Runner remain unverified. Phase 3
 is complete for local development and ready for Phase 4. Production release
 requirements remain in docs/operations/phase-3-completion.md.
+
+## Local development launchers
+
+Use `pnpm dev:backend` and `pnpm dev:web` from the repository root. See
+[README.md](README.md) for credential prerequisites and port assignments.
+The backend launcher reads root dotenv settings without sourcing shell code,
+starts the four local Compose dependencies and provisions missing databases
+and Kafka topics. It validates existing database credentials and signing PEMs,
+builds the four backend JARs and standalone simulator when inputs or artifacts
+change, and waits for their readiness. Local asynchronous Monitoring and Incident
+processing is enabled. The web launcher serves Next.js on port 3000 and uses
+Gateway on port 8080. Ctrl+C stops only launcher-owned application processes.
+
+Local verification on macOS ARM64 reached readiness for all five JVMs and
+served the Next.js login page with HTTP 200. A second web launch rejected
+port 3000 while it was occupied. Ctrl+C released all six application ports,
+and PostgreSQL, Redis, Kafka and Mailpit remained healthy. Backend packaging
+skipped tests. The smoke test used temporary environment overrides for the
+three internal service tokens and reused the existing local databases.

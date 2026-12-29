@@ -16,14 +16,18 @@ import { registrationFlow } from "../registration";
 import type { Service } from "../types/contracts";
 import { HealthConfigurationFields, ServiceFields, useHealthForm, useServiceForm } from "./service-fields";
 
-export function RegisterService({ basePath, onRecover }: { basePath: string; onRecover?: (slug: string) => void }) {
+export function RegisterService({ basePath, onRecover, variant = "default" }: {
+  basePath: string;
+  onRecover?: (slug: string) => void;
+  variant?: "default" | "outline";
+}) {
   const title = useRef<HTMLHeadingElement>(null);
   const lockedRef = useRef(false);
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!lockedRef.current) setOpen(next); }}>
-      <DialogTrigger render={<Button className="h-10 px-4" />}>
+      <DialogTrigger render={<Button variant={variant} className="h-9 px-3.5" />}>
         <Plus aria-hidden="true" /> Register service
       </DialogTrigger>
       <DialogContent initialFocus={title}

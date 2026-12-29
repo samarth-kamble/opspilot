@@ -22,9 +22,16 @@ const axisDate = new Intl.DateTimeFormat("en-GB", {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
 });
 
+function formatAxisTime(value: unknown, suffix = "") {
+  if (value === null || value === undefined || value === "") return "";
+  const timestamp = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(timestamp) ? axisDate.format(timestamp) + suffix : "";
+}
+
 export function responseTimePoints(observations: readonly HealthObservation[]) {
   return observations.filter(({ outcomeKind }) => outcomeKind === "SUCCESS" || outcomeKind === "TARGET_FAILURE")
     .map(({ checkedAt, responseTimeMs }) => ({ time: Date.parse(checkedAt), ms: responseTimeMs }))
+    .filter(({ time }) => Number.isFinite(time))
     .sort((first, second) => first.time - second.time);
 }
 
@@ -40,9 +47,9 @@ export function ResponseTimeChart({ observations }: { observations: readonly Hea
       <LineChart accessibilityLayer data={points} margin={{ left: 8, right: 12 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="time" type="number" domain={["dataMin", "dataMax"]} minTickGap={36}
-          tickFormatter={(time) => axisDate.format(time)} tickLine={false} axisLine={false} />
+          tickFormatter={(time) => formatAxisTime(time)} tickLine={false} axisLine={false} />
         <YAxis unit=" ms" width={62} tickLine={false} axisLine={false} />
-        <ChartTooltip content={<ChartTooltipContent labelFormatter={(time) => axisDate.format(Number(time)) + " UTC"} />} />
+        <ChartTooltip content={<ChartTooltipContent labelFormatter={(time) => formatAxisTime(time, " UTC")} />} />
         <Line dataKey="ms" stroke="var(--color-ms)" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
       </LineChart>
     </ChartContainer>
