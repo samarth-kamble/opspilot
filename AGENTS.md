@@ -1597,3 +1597,21 @@ port 3000 while it was occupied. Ctrl+C released all six application ports,
 and PostgreSQL, Redis, Kafka and Mailpit remained healthy. Backend packaging
 skipped tests. The smoke test used temporary environment overrides for the
 three internal service tokens and reused the existing local databases.
+
+## AI Agent investigation persistence (OP-14.1)
+
+AI Agent Service owns `opspilot_ai_agent`. Provision it with
+`sh infrastructure/docker/postgres/provision-ai-agent.sh` and the dedicated
+`AI_AGENT_DB_USER`, `AI_AGENT_DB_PASSWORD` and optional `AI_AGENT_DB_URL`.
+Flyway V1 creates investigations, results and evidence. PostgreSQL enforces
+legal lifecycle transitions, one active attempt per tenant and incident, and
+tenant-consistent relationships. JPA uses UTC timestamps, schema validation
+and optimistic locking. Read repositories require tenant scope and cap
+collections at 100 rows. See [ADR 0038](docs/adr/0038-ai-agent-investigation-persistence.md)
+and the [provisioning guide](docs/operations/ai-agent-database.md).
+
+Focused Maven verification passed all eight tests with disposable PostgreSQL
+and zero requests to the Ollama sentinel.
+The service requires its database at startup. Investigation authorization,
+worker execution, evidence retrieval, model calls, pgvector indexing, RAG, MCP,
+recovery and public investigation APIs remain deferred.
