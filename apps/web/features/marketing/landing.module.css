@@ -1,7 +1,8 @@
 .page {
-  --gutter: clamp(1.25rem, 4vw, 4rem);
-  --content: 83rem;
-  --section-space: clamp(3.5rem, 7vw, 7rem);
+  --gutter: clamp(1.25rem, 3.5vw, 4rem);
+  --content: 82rem;
+  --section-space: clamp(3rem, 5.2vw, 5rem);
+  --subtle-surface: color-mix(in oklab, var(--muted) 32%, var(--background));
   color: var(--foreground);
   background: var(--background);
 }
@@ -24,62 +25,85 @@
   gap: 1.5rem;
 }
 
-.nav { min-height: 4.5rem; }
+.header { border-bottom: 1px solid var(--border); }
+.nav { min-height: 4.25rem; }
 .footer { flex-wrap: wrap; padding-block: 1.75rem; }
 
 .hero {
   border-bottom: 1px solid var(--border);
-  background-color: var(--background);
-  background-image:
-    linear-gradient(to bottom, var(--background), transparent 45%, var(--background)),
-    linear-gradient(to right, color-mix(in oklab, var(--border) 52%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--border) 52%, transparent) 1px, transparent 1px);
-  background-size: 100% 100%, 2rem 2rem, 2rem 2rem;
+  background: var(--subtle-surface);
 }
 
 .heroInner {
   display: grid;
   align-items: center;
-  gap: clamp(2rem, 5vw, 5rem);
-  padding-block: clamp(3.5rem, 8vw, 8.5rem);
+  gap: clamp(2rem, 4vw, 4rem);
+  padding-block: clamp(3rem, 5.8vw, 5.5rem);
 }
+
+.heroCopy { min-width: 0; }
 
 .heroLabel {
   display: flex;
   align-items: center;
-  gap: .5rem;
-  margin-bottom: 1.25rem;
-  color: var(--muted-foreground);
+  gap: .75rem;
+  margin-bottom: 1.125rem;
   font: 500 .75rem/1.5 var(--font-geist-mono), monospace;
+  color: var(--muted-surface-foreground);
+}
+
+.heroLabel::before {
+  content: "";
+  width: 1.25rem;
+  border-top: 2px solid var(--primary);
 }
 
 .hero h1 {
-  max-width: 11ch;
-  font-size: clamp(3rem, 6.3vw, 6.35rem);
-  line-height: .97;
-  letter-spacing: -.071em;
-  font-weight: 650;
+  max-width: 15ch;
+  font-size: clamp(2.55rem, 6vw, 4.85rem);
+  line-height: 1.045;
+  letter-spacing: -.057em;
+  font-weight: 640;
+  text-wrap: balance;
 }
+
+.hero h1 span { display: block; }
+.hero h1 span:last-child { color: var(--primary); }
+
+.heroDescription {
+  max-width: 38ch;
+  margin-top: 1.25rem;
+  color: var(--muted-surface-foreground);
+  font-size: clamp(1rem, 1.6vw, 1.125rem);
+  line-height: 1.6;
+}
+
+.heroActions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
 
 .trace {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: .6rem;
+  border-radius: .5rem;
   background: var(--card);
 }
 
-.traceBody { padding: .65rem clamp(.8rem, 2vw, 1.5rem); }
+.traceCaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+  padding: .875rem clamp(.875rem, 2vw, 1.375rem);
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
 
-.traceList { position: relative; isolation: isolate; }
-
-.traceList::before {
-  position: absolute;
-  z-index: -1;
-  content: "";
-  inset: 1.75rem auto 1.75rem 1.05rem;
-  width: 1px;
-  background: var(--border);
+.traceBody {
+  --rail-offset: 1rem;
+  --row-inset: .6875rem;
+  --signal-interval: .66s;
+  padding: .375rem clamp(.875rem, 2vw, 1.375rem);
 }
 
 .traceRow {
@@ -88,76 +112,109 @@
   grid-template-columns: 2.125rem minmax(0, 1fr);
   align-items: start;
   column-gap: .75rem;
-  padding-block: .75rem;
+  padding-block: var(--row-inset);
 }
 
-.traceRow:not(:last-child)::after {
+.signalTrack {
   position: absolute;
-  z-index: -1;
-  content: "";
-  inset: calc(.75rem + 2.125rem) auto -.75rem 1.05rem;
+  inset: calc(var(--row-inset) + 2rem) auto calc(-1 * var(--row-inset)) var(--rail-offset);
   width: 2px;
-  background: var(--primary);
-  transform: scaleY(0);
-  transform-origin: top;
-  animation: signal-line .8s ease-out calc(.5s + var(--step) * 1s) both;
+  background: var(--border);
+}
+
+.signalTrack::after {
+  position: absolute;
+  inset: 0 -2px;
+  content: "";
+  opacity: 0;
+  background: linear-gradient(var(--primary), var(--primary)) top center / 6px 6px no-repeat;
+}
+
+:global([data-motion-started]) .signalTrack::after {
+  animation: signal-travel var(--signal-interval) linear calc(var(--step) * var(--signal-interval)) both;
 }
 
 .traceIcon {
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 2.125rem;
   height: 2.125rem;
   border: 1px solid var(--border);
-  border-radius: .4rem;
+  border-radius: .375rem;
   background: var(--background);
   color: var(--primary);
-}
-
-:global([data-motion-started]) .traceIcon {
-  animation: node-arrival .6s ease-out calc(var(--step) * 1s) both;
 }
 
 .traceRow:nth-child(2) .traceIcon,
 .traceRow:nth-child(3) .traceIcon { color: var(--critical); }
 
-.traceRow:last-child .traceIcon {
-  border-color: var(--primary);
-  background: color-mix(in oklab, var(--primary) 10%, var(--background));
-}
+.traceRow:last-child .traceIcon { border-color: var(--primary); }
 
-.health {
+.traceStatus {
   display: grid;
   grid-column: 2;
   width: max-content;
   margin-top: .25rem;
   font: 500 .625rem/1.4 var(--font-geist-mono), monospace;
+  letter-spacing: .025em;
+  color: var(--muted-surface-foreground);
 }
 
-.health > span { grid-area: 1 / 1; }
-.healthy { visibility: hidden; color: var(--primary); }
+.traceStatus > span { grid-area: 1 / 1; }
+.healthy { opacity: 0; color: var(--primary); }
 .down { color: var(--critical); }
-:global([data-motion-started]) .healthy { animation: healthy 1.4s step-end both; }
-:global([data-motion-started]) .down { animation: down 1.4s step-end both; }
+.traceRow:last-child .traceStatus { color: var(--primary); }
+
+:global([data-motion-started]) .healthy { animation: healthy 1.2s ease both; }
+:global([data-motion-started]) .down { animation: down 1.2s ease both; }
 
 .section { padding-block: var(--section-space); }
-.band { background: color-mix(in oklab, var(--muted) 24%, var(--background)); border-block: 1px solid var(--border); }
+.band { background: var(--subtle-surface); border-block: 1px solid var(--border); }
+.band :where(.intro, li p, dd) { color: var(--muted-surface-foreground); }
 
 .heading {
   max-width: 20ch;
-  font-size: clamp(2.1rem, 4.3vw, 4.35rem);
+  font-size: clamp(2rem, 3.5vw, 3.5rem);
   font-weight: 620;
-  line-height: 1.02;
-  letter-spacing: -.058em;
+  line-height: 1.09;
+  letter-spacing: -.045em;
   text-wrap: balance;
 }
 
-.intro { margin-top: 1rem; max-width: 32rem; color: var(--muted-foreground); line-height: 1.65; }
+.intro { margin-top: 1rem; max-width: 48ch; color: var(--muted-foreground); line-height: 1.65; }
 .editorial, .security { display: grid; gap: 2rem; }
 .sectionIntro { display: grid; align-items: end; gap: 0 2rem; margin-bottom: 2rem; }
-.evidence { margin-top: 1.75rem; border-inline-start: 2px solid var(--primary); padding-inline: 1rem; font-size: .875rem; }
+.capabilities {
+  border-block: 1px solid var(--border);
+}
 
-.lifecycle { border-block: 1px solid var(--border); }
+.capability, .safeguards > div {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: 1.125rem;
+}
+
+.capability + .capability, .safeguards > div + div { border-top: 1px solid var(--border); }
+.safeguards { border-top: 1px solid var(--border); }
+.architectureFrame {
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  background: var(--background);
+  overflow: hidden;
+}
+
+.eventLane {
+  padding: 1.25rem clamp(1.25rem, 3vw, 1.75rem);
+  border-block: 1px solid var(--border);
+  background: var(--subtle-surface);
+}
+
+.eventLane .node { border-block-start-color: var(--primary); }
+.architecture :where(p, h3, small) { color: var(--muted-surface-foreground); }
+
+.lifecycle { margin-top: 1.75rem; border-block: 1px solid var(--border); }
 .lifecycleStep { position: relative; padding: 1rem .25rem; }
 .lifecycleStep + .lifecycleStep { border-top: 1px solid var(--border); }
 
@@ -174,7 +231,7 @@
 }
 
 .httpPath, .eventPath { display: grid; align-items: stretch; gap: .35rem; }
-.node, .branches > span {
+.node, .branches > li {
   display: grid;
   place-content: center;
   gap: .2rem;
@@ -189,11 +246,11 @@
   overflow-wrap: anywhere;
 }
 .node small { font-size: .6875rem; font-weight: 400; color: var(--muted-foreground); }
-.branches { display: grid; gap: .35rem; }
+.branches { display: grid; gap: .35rem; border-inline-start: 2px solid var(--border); padding-inline-start: .5rem; }
 .connector { display: grid; place-items: center; color: var(--muted-foreground); }
 .connector svg { width: 1rem; height: 1rem; }
 .connector svg:first-child { display: none; }
-.eventPath .connector { color: var(--primary); animation: transit 1.5s ease-in-out calc(var(--step) * .65s) 2; }
+.eventPath .connector { color: var(--primary); animation: transit 1s ease-in-out calc(var(--step) * .85s) 1; }
 
 .roadmap { display: flex; gap: .75rem; padding-block: 2rem; }
 .closing {
@@ -206,25 +263,30 @@
   padding-block: var(--section-space);
 }
 
-:global([data-motion-scope]:not([data-in-view])) :is(.traceRow, .stepIndex)::after,
-:global([data-motion-scope]:not([data-in-view])) :is(.connector, .traceIcon, .healthy, .down) { animation-play-state: paused; }
+:global([data-motion-scope]:not([data-in-view])) :is(.signalTrack, .stepIndex)::after,
+:global([data-motion-scope]:not([data-in-view])) :is(.connector, .healthy, .down) { animation-play-state: paused; }
 
-@keyframes signal-line { from { opacity: 0; transform: scaleY(0); } 75% { opacity: 1; } to { opacity: .45; transform: scaleY(1); } }
-@keyframes node-arrival { 0%, 100% { transform: scale(1); } 42% { transform: scale(1.13); } }
-@keyframes healthy { from { visibility: visible; } to { visibility: hidden; } }
-@keyframes down { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes signal-travel {
+  from { opacity: 0; transform: translateY(-6px); }
+  18%, 78% { opacity: 1; }
+  to { opacity: 0; transform: translateY(100%); }
+}
+
+@keyframes healthy { 0%, 52% { opacity: 1; } 75%, 100% { opacity: 0; } }
+@keyframes down { 0%, 52% { opacity: 0; } 75%, 100% { opacity: 1; } }
 @keyframes stage { 0% { transform: scaleX(0); opacity: 0; } 50% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: .4; } }
 @keyframes transit { 0%, 100% { opacity: .6; } 50% { opacity: 1; transform: translate(var(--transit-x, 0), var(--transit-y, .2rem)); } }
 @keyframes enter { from { transform: translateY(.65rem); } to { transform: translateY(0); } }
 
+@media (min-width: 40rem) {
+  .traceRow { grid-template-columns: 2.125rem minmax(0, 1fr) auto; }
+  .traceStatus { grid-column: 3; grid-row: 1; padding-top: .2rem; }
+}
+
 @media (min-width: 48rem) {
-  .heroInner { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); }
-  .hero h1 { font-size: clamp(3.1rem, 6.3vw, 6.35rem); }
   .editorial { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(2rem, 6vw, 6rem); }
   .security { grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); gap: clamp(2rem, 7vw, 7rem); }
   .sectionIntro { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); }
-  .lifecycleStep { padding: 1.25rem .8rem; }
-  .lifecycleStep + .lifecycleStep { border-top: 0; border-left: 1px solid var(--border); }
   .httpPath { grid-template-columns: minmax(0, 1fr) 1.75rem minmax(0, 1fr) 1.75rem minmax(0, 1.25fr); }
   .eventPath { grid-template-columns: repeat(2, minmax(0, 1fr) 1.75rem) minmax(0, 1fr); }
   .connector { --transit-x: .2rem; --transit-y: 0; }
@@ -233,11 +295,15 @@
 }
 
 @media (min-width: 64rem) {
-  .traceRow { grid-template-columns: 2.125rem minmax(0, 1fr) auto; }
-  .health { grid-column: 3; }
+  .nav { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .heroInner { grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); }
+  .hero h1 { font-size: clamp(2.85rem, 4.6vw, 4.85rem); }
+  .lifecycleStep { padding: 1.25rem .8rem; }
+  .lifecycleStep + .lifecycleStep { border-top: 0; border-inline-start: 1px solid var(--border); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.page) { scroll-behavior: smooth; }
   .heroCopy > * { animation: enter .55s ease-out both; }
   .heroCopy > :nth-child(2) { animation-delay: 80ms; }
   .heroCopy > :nth-child(3) { animation-delay: 140ms; }
